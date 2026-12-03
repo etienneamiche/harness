@@ -17,7 +17,7 @@ Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigenc
 
   Repasse en **revue complète**, et dis pourquoi dans *Méthode* :
   - si le diff de suivi dépasse les corrections demandées : nouvelle fonctionnalité, fichiers sans lien avec les constats, refonte, ou plus de la moitié des lignes de la PR ;
-  - si la revue précédente était de portée doc (son titre le dit) et que le diff de suivi sort de ce périmètre : un fichier qui n'est pas du Markdown, ou un fichier exclu de la portée doc. Cette revue n'a lu aucun code.
+  - si aucune revue précédente n'était complète (le brief donne leurs portées) et que le diff de suivi sort du périmètre doc : un fichier qui n'est pas du Markdown, ou un fichier exclu de la portée doc. Aucune revue n'a encore lu de code.
 
 ## Méthode
 
