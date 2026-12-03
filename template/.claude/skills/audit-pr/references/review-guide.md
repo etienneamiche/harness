@@ -77,6 +77,8 @@ Si rien n'a pu être exécuté : pourquoi.>
 <!-- auditor: sha=<sha complet> verdict=approve|changes -->
 ```
 
+Le titre porte la portée **réellement appliquée** : `complète` si tu es repassé en revue complète, même si le brief disait `doc` ou `suivi`. Les passages suivants choisissent leur portée d'après ces titres.
+
 Numérote les constats (B1, I1, M1…) : une revue après corrections s'y réfère (« I2 corrigé, M1 reste »).
 
 ## Publication
