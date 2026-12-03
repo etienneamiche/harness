@@ -36,6 +36,7 @@ Le numéro de passage est le nombre de marqueurs du compte courant, plus un.
 La **portée** dit ce qu'`auditor` lit et exécute (le guide de revue la détaille, section *Portée*). Le coût d'une revue complète ne dépend pas de la taille de la PR : la portée la proportionne au risque.
 
 - **suivi** : dès qu'une revue précédente existe. `auditor` vérifie chaque constat de cette revue et cherche les régressions dans le diff depuis le commit revu, sans refaire la revue entière. Il repasse de lui-même en revue complète si ce diff dépasse les corrections demandées.
+  Exception : si la revue précédente était de portée doc (son titre le dit) et que le diff depuis le commit revu (`git diff --name-only <sha revu>..<sha de tête>`) contient un fichier hors du périmètre doc ci-dessous, la portée est **complète** : la revue doc n'a lu aucun code.
 - **doc** : premier passage d'une PR dont tous les fichiers sont du Markdown (`gh pr diff <n> --name-only`), hors `.claude/`, `.harness/` et `template/`, et hors `AGENTS.md` et `CLAUDE.md`, qui règlent le travail des agents. La revue porte sur le diff et les fichiers qu'il cite, sans tests ni doctor.
 - **complète** : tous les autres premiers passages, et toute revue quand l'utilisateur la demande complète (argument `complète`).
 
