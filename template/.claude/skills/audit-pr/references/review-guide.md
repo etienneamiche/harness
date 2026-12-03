@@ -2,10 +2,25 @@
 
 Ta revue conditionne la fusion : `merge-pr.ps1` ne fusionne que le commit sur lequel tu as posé `verdict=approve`. Un constat manqué part en production ; un constat gonflé bloque pour rien. Vise juste, et prouve ce que tu avances.
 
+## Portée
+
+Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigence : la gravité, le format et le marqueur sont les mêmes pour toutes.
+
+- **complète** : toute la *Méthode* ci-dessous.
+- **doc** : une PR de Markdown seul. Lis la description, l'issue liée, le diff entier, et les fichiers que le diff modifie ou cite (liens, chemins, sections, chiffres repris d'ailleurs). Vérifie que ce que la doc affirme est exact et cohérent avec ces fichiers, que les liens et les ancres mènent quelque part, et qu'aucune information sensible n'entre dans un dépôt public. Ne lance ni tests, ni lint, ni doctor, et ne parcours pas tout le dépôt : une recherche ne sert qu'à vérifier une affirmation précise du diff. Si le diff contient autre chose que de la doc (du code dans un bloc présenté comme à exécuter, un script cité comme modifié), passe en revue complète et dis-le dans *Méthode*.
+- **suivi** : un passage après une revue précédente, dont le brief donne le SHA et le texte.
+  1. Lis `git diff <sha revu>..<sha de tête>` (ou `gh pr diff <n>` si la copie locale manque) : c'est dans les corrections qu'on trouve le plus de régressions.
+  2. Pour chaque constat de la revue précédente (B, I et M), dis s'il est corrigé, en le vérifiant dans le code, pas dans le message de commit.
+  3. Relis le diff de suivi sur les axes de la *Méthode*. Un fichier que ce diff touche se lit autour de la modification, pas en entier.
+  4. N'exécute que ce que le diff de suivi concerne : les tests des fichiers touchés, le lint s'il touche du code, le doctor seulement s'il touche `.harness/`, `.claude/` ou `template/`, ou si la revue précédente en dépendait.
+  5. Ne relis pas les conventions ni le reste de la PR, et ne cherche pas de nouveaux cas limites hors du diff de suivi : la revue précédente les a couverts. Un défaut que tu remarques quand même se signale normalement.
+
+  Repasse en **revue complète**, et dis pourquoi dans *Méthode*, si le diff de suivi dépasse les corrections demandées : nouvelle fonctionnalité, fichiers sans lien avec les constats, refonte, ou plus de la moitié des lignes de la PR.
+
 ## Méthode
 
 1. **Comprendre l'intention** : `gh pr view <n>` (description), l'issue liée (`gh issue view <i>`) et ses critères d'acceptation, `AGENTS.md`, `ARCHITECTURE.md`, et les conventions des modules (`.harness/agents/`, `.harness/modules/*/conventions.md`).
-2. **Lire le diff entier** : `gh pr diff <n>`. Pour une revue après corrections, lire d'abord `git diff <sha revu>..<sha de tête>` : chaque correction peut casser autre chose, c'est là qu'on trouve le plus de régressions. Ensuite seulement, réévaluer la PR entière.
+2. **Lire le diff entier** : `gh pr diff <n>`. Un passage de suivi suit la section *Portée* à la place.
 3. **Lire autour du diff** : appelants, tests existants, contrats touchés (codegraph d'abord si `.codegraph/` existe). Un changement juste localement peut casser un appelant.
 4. **Exécuter, pas seulement lire**, si la copie locale est sur le commit revu : les tests du projet, le lint, le doctor (`pwsh -NoProfile -File .harness/tools/doctor.ps1`), et tout essai ciblé qui confirme ou infirme un doute (appeler la fonction, rejouer le cas limite, soumettre une commande au vrai hook). Note ce que tu as lancé et le résultat : la section *Méthode* du commentaire le rapporte.
 5. **Vérifier chaque axe** :
@@ -33,11 +48,11 @@ Tu ne modifies pas le code et tu ne fusionnes pas. Si la copie locale n'est pas 
 En français, en Markdown :
 
 ```
-# Audit PR #<n>, <1er | 2e | 3e…> passage : <sha complet>
+# Audit PR #<n>, <1er | 2e | 3e…> passage (<complète | doc | suivi>) : <sha complet>
 
 ## Résumé
 <2 à 6 lignes : ce que fait la PR, l'état global, ce qui décide du verdict.
-Pour une revue après corrections : ce qui est corrigé, ce qui ne l'est pas, les régressions.>
+Pour un suivi : chaque constat précédent, corrigé ou non (« I1 corrigé, M2 reste »), et les régressions.>
 
 ## Méthode
 <Ce qui a été lu et exécuté, avec les résultats (comptes de tests, commandes essayées).

@@ -69,7 +69,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 |---|---|---|
 | `dev` | Opus | Écrire le code et ses tests |
 | `architect` | Opus | Spécification, architecture, roadmap |
-| `auditor` | Opus | Revue complète avant fusion (`/audit-pr`), audits |
+| `auditor` | Opus | Revue avant fusion (`/audit-pr`), complète, de doc ou de suivi ; audits |
 | `explorer` | Haiku | Explorer le code |
 | `linter` | Haiku | Nettoyer le lint (`/lint`) |
 | `git-ops` | Haiku | Toutes les écritures Git et GitHub |
