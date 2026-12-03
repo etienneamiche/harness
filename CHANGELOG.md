@@ -4,6 +4,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Modifié
+- **Revue proportionnée** (#87) : `/audit-pr` donne une portée à `auditor`, et le guide de revue dit ce que chacune lit et exécute.
+  - **suivi** : dès qu'une revue précédente existe, `auditor` vérifie chacun de ses constats dans le code et relit le diff depuis le commit revu, avec les appelants et les contrats de ce qu'il modifie et les conventions des modules touchés, sans relire le reste de la PR. Il lance les tests des fichiers touchés et de leurs appelants (la suite entière si un contrat change), le lint si le diff touche du code, le doctor s'il touche `.harness/`, `.claude/` ou `template/` ou si la revue précédente en dépendait. Il repasse en revue complète si le diff dépasse les corrections demandées, ou si aucune revue précédente n'était complète et que le diff sort du périmètre doc.
+  - **doc** : une PR de Markdown seul (hors `.claude/`, `.harness/`, `template/`, `AGENTS.md` et `CLAUDE.md`) est revue sur son diff et les fichiers qu'il cite, sans tests ni doctor. `auditor` repasse en revue complète si un fichier sort de ce périmètre.
+  - **complète** : les autres premiers passages, ou sur demande (`/audit-pr <n> complète`). Après une revue précédente, elle vérifie d'abord chacun de ses constats, comme un suivi.
+
+  Les mineurs restent à corriger avant fusion. Le marqueur et `merge-pr.ps1` ne changent pas.
+- **`/audit-pr` en Sonnet** (#87) : le skill déclare `model: sonnet`, car la préparation ne fait que lire l'état de la PR et transmettre. `auditor` reste en Opus. Sur 213 passages mesurés, la préparation consommait 38 % des tokens d'entrée, en Opus.
+
 ## [0.4.0] - 2026-11-20
 
 Le module `infra`, préalable de H1 dans la piste homelab de la roadmap.
