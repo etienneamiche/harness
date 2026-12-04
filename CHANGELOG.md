@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-03
+
+La revue `/audit-pr` proportionnée au risque de la PR, avant le gel du harness pendant les phases 5 et 6 de la roadmap.
+
 ### Modifié
 - **Revue proportionnée** (#87) : `/audit-pr` donne une portée à `auditor`, et le guide de revue dit ce que chacune lit et exécute.
   - **suivi** : dès qu'une revue précédente existe, `auditor` vérifie chacun de ses constats dans le code et relit le diff depuis le commit revu, avec les appelants et les contrats de ce qu'il modifie et les conventions des modules touchés, sans relire le reste de la PR. Il lance les tests des fichiers touchés et de leurs appelants (la suite entière si un contrat change), le lint si le diff touche du code, le doctor s'il touche `.harness/`, `.claude/` ou `template/` ou si la revue précédente en dépendait. Il repasse en revue complète si le diff dépasse les corrections demandées, ou si aucune revue précédente n'était complète et que le diff sort du périmètre doc.
