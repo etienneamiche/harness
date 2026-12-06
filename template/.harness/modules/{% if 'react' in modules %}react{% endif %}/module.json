@@ -4,15 +4,24 @@
   "stopChecks": [
     {
       "name": "biome",
-      "files": "^frontend/.*\\.(ts|tsx|js|jsx|json|css)$",
-      "command": "pnpm --dir frontend exec biome check --write --error-on-warnings --no-errors-on-unmatched"
+      "roots": ["frontend", "node"],
+      "files": "\\.(ts|tsx|js|jsx|json|css)$",
+      "command": "pnpm --dir {root} exec biome check --write --error-on-warnings --no-errors-on-unmatched"
     },
     {
       "name": "typescript",
-      "files": "^frontend/.*\\.tsx?$",
-      "command": "pnpm --dir frontend exec tsc -b"
+      "roots": ["frontend", "node"],
+      "files": "\\.tsx?$",
+      "command": "pnpm --dir {root} typecheck"
     }
   ],
+  "launch": {
+    "name": "front",
+    "roots": ["frontend", "node"],
+    "installed": "{root}/node_modules",
+    "install": "pnpm --dir {root} install",
+    "command": "pnpm --dir {root} dev"
+  },
   "structural": [
     "^frontend/(vite\\.config\\.ts|tsconfig[^/]*\\.json|biome\\.json|orval\\.config\\.ts|package\\.json)$",
     "^frontend/src/((app|realtime)/|config\\.ts$)"

@@ -110,5 +110,6 @@ frontend/src/
 
 ## Qualité
 
-- **Biome** pour le lint et le format, avec la configuration du harness (`frontend/biome.json` étend `.harness/modules/react/biome.json`). Plus `tsc --noEmit` pour les types.
-- Les deux tournent à chaque fin de tour d'agent (`stop-checks`). Un avertissement se corrige, il ne se désactive pas.
+- **Biome** pour le lint et le format, avec la configuration du harness (`frontend/biome.json` étend `.harness/modules/react/biome.json`). Les types se vérifient par le script `typecheck` du `package.json`.
+- **Scripts attendus** dans le `package.json` du front (`frontend/`, ou `node/` dans `libs`) : `typecheck`, lancé par le contrôle de fin de tour (dans un front généré, il réécrit l'arbre des routes puis lance `tsc -b`), et `dev`, lancé par `scripts/launch.ps1`.
+- Biome et `typecheck` tournent à chaque fin de tour d'agent (`stop-checks`). Un avertissement se corrige, il ne se désactive pas.
