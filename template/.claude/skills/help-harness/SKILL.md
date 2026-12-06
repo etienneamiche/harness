@@ -26,7 +26,7 @@ Ce tableau dit où lire, pas quoi répondre. Pour toute question, ouvrir le fich
 | Règles | `.harness/hooks/rules/<Événement>/<règle>.ps1`, et `.harness/modules/<module>/rules/<Événement>/` |
 | Moteur | `.harness/hooks/dispatch.ps1` et `HarnessHooks.psm1` |
 | Subagents | `.claude/agents/<agent>.md` (modèle déclaré) et `allowedAgents` |
-| Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks`, `structural`) |
+| Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks` et leurs `roots`, `launch` pour `scripts/launch.ps1`, `structural`) |
 | Conventions | `AGENTS.md` (au projet) importe `.harness/agents/core.md`, qui importe les conventions communes et celles des modules |
 | Hook Git | `.harness/githooks/pre-commit` (noms de fichiers secrets, chiffrement des `*.sops.yaml`, gitleaks), branché par `core.hooksPath` |
 | Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `board` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |

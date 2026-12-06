@@ -1126,6 +1126,80 @@ Describe 'règles d''information' {
         }
         finally { if (Test-Path $copy) { Remove-Item $copy -Recurse -Force } }
     }
+    Context 'contrôles de fin de tour par dossier (roots)' {
+        BeforeAll {
+            # Copie jetable du harness, avec un module factice dont le contrôle échoue en disant
+            # sur quel dossier il a tourné : aucune dépendance (pnpm, Biome) n'est nécessaire.
+            function New-RootsCopy {
+                $copy = Join-Path ([IO.Path]::GetTempPath()) "harness-roots-$([guid]::NewGuid())"
+                New-Item -ItemType Directory -Force $copy | Out-Null
+                Copy-Item (Join-Path $script:Root '.harness') $copy -Recurse
+                Get-ChildItem (Join-Path $copy '.harness' 'modules') -Directory | Remove-Item -Recurse -Force
+                $fake = Join-Path $copy '.harness' 'modules' 'fake'
+                New-Item -ItemType Directory -Force $fake | Out-Null
+                @{
+                    name       = 'fake'
+                    stopChecks = @(@{ name = 'fake'; roots = @('frontend', 'node'); files = '\.ts$'; command = "Write-Output 'ran in {root}'; exit 1" })
+                    launch     = @{ name = 'front'; roots = @('frontend', 'node'); installed = '{root}/node_modules'; install = 'install {root}'; command = 'dev {root}' }
+                } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $fake 'module.json')
+                git -C $copy init -q
+                $copy
+            }
+            function Invoke-Stop([string] $Copy) {
+                Invoke-Hook -EventName 'Stop' -Data @{ stop_hook_active = $false } -Dispatch (Join-Path $Copy '.harness' 'hooks' 'dispatch.ps1')
+            }
+        }
+
+        It 'lance le contrôle dans le dossier modifié, et le nomme' {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'node' 'ui') | Out-Null
+                Set-Content (Join-Path $copy 'node' 'ui' 'a.ts') 'export {};'
+                $r = Invoke-Stop $copy
+                $r.Decision | Should -Be 'deny'
+                $r.Reason | Should -Match 'fake \(node\)'
+                $r.Reason | Should -Match 'ran in node'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'ne lance rien pour un fichier hors des dossiers ou d''un autre type' {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'docs'), (Join-Path $copy 'node') | Out-Null
+                Set-Content (Join-Path $copy 'docs' 'a.ts') 'export {};'
+                Set-Content (Join-Path $copy 'node' 'notes.md') '# notes'
+                (Invoke-Stop $copy).Decision | Should -Be 'allow'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not (Test-Path (Join-Path $script:Root 'scripts' 'launch.ps1'))) {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'scripts'), (Join-Path $copy 'node') | Out-Null
+                Copy-Item (Join-Path $script:Root 'scripts' 'launch.ps1') (Join-Path $copy 'scripts')
+                $out = pwsh -NoProfile -File (Join-Path $copy 'scripts' 'launch.ps1') -DryRun 6>&1 | Out-String
+                $LASTEXITCODE | Should -Be 0
+                $out | Should -Match 'front : install node'
+                $out | Should -Match 'front : dev node'
+
+                New-Item -ItemType Directory -Force (Join-Path $copy 'node' 'node_modules') | Out-Null
+                $out = pwsh -NoProfile -File (Join-Path $copy 'scripts' 'launch.ps1') -DryRun 6>&1 | Out-String
+                $out | Should -Not -Match 'install'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'launch.ps1 refuse quand aucun dossier ne correspond' -Skip:(-not (Test-Path (Join-Path $script:Root 'scripts' 'launch.ps1'))) {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'scripts') | Out-Null
+                Copy-Item (Join-Path $script:Root 'scripts' 'launch.ps1') (Join-Path $copy 'scripts')
+                $out = pwsh -NoProfile -File (Join-Path $copy 'scripts' 'launch.ps1') -DryRun 2>&1 | Out-String
+                $LASTEXITCODE | Should -Be 1
+                $out | Should -Match 'Rien à lancer'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
+    }
     It 'session-info annonce la version du harness' {
         (Invoke-Hook -EventName 'SessionStart' -Data @{ source = 'startup' }).Reason | Should -Match 'Harness'
     }

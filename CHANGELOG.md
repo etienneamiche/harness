@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **`scripts/launch.ps1`** (#92), dans une app (et `libs`) qui a le module `react` : il lance la brique que déclare le bloc `launch` d'un `module.json`, après son installation si besoin (`pnpm install` quand `node_modules` manque, puis `pnpm dev`). `-DryRun` affiche les commandes sans les lancer. Plusieurs briques ensemble et les secrets de dev viendront en phase 6.
+
+### Modifié
+- **Contrôles de fin de tour par dossier** (#92) : un contrôle de `stopChecks` peut déclarer `roots`, la liste des dossiers où il s'applique ; `files` porte alors sur le chemin sous ce dossier, et `{root}` est remplacé par son nom. Le module `react` vise `frontend/` et `node/` : les contrôles voient enfin le code de `libs`.
+- **Typecheck du module `react`** (#92) : il lance le script `typecheck` du projet au lieu de `tsc -b`. Dans un front généré par `template-react`, ce script réécrit l'arbre des routes avant `tsc` : une route ajoutée ne bloque plus la fin du tour.
+- **Biome du module `react`** (#92) : `preset: "recommended"` remplace `recommended: true`, déprécié par Biome 2.6, et `css.parser.tailwindDirectives` est activé (Tailwind v4 dans les CSS).
+
 ## [0.5.0] - 2026-12-03
 
 La revue `/audit-pr` proportionnée au risque de la PR, avant le gel du harness pendant les phases 5 et 6 de la roadmap.
