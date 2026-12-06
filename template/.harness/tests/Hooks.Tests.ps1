@@ -12,6 +12,7 @@ BeforeDiscovery {
     $HasReact = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'react')
     $HasDotnet = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'dotnet')
     $HasInfra = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'infra')
+    $HasLaunch = Test-Path (Join-Path $PSScriptRoot '..' '..' 'scripts' 'launch.ps1')
     $Tools = @(Get-ChildItem (Join-Path $PSScriptRoot '..' 'tools') -File -Filter '*.ps1' | ForEach-Object { @{ name = $_.Name; path = $_.FullName } })
 }
 
@@ -1139,7 +1140,10 @@ Describe 'règles d''information' {
                 New-Item -ItemType Directory -Force $fake | Out-Null
                 @{
                     name       = 'fake'
-                    stopChecks = @(@{ name = 'fake'; roots = @('frontend', 'node'); files = '\.ts$'; command = "Write-Output 'ran in {root}'; exit 1" })
+                    stopChecks = @(
+                        @{ name = 'fake'; roots = @('frontend', 'node'); files = '\.ts$'; command = "Write-Output 'ran in {root}'; exit 1" }
+                        @{ name = 'plain'; files = '^plain/.*\.ts$'; command = "Write-Output 'ran plain'; exit 1" }
+                    )
                     launch     = @{ name = 'front'; roots = @('frontend', 'node'); installed = '{root}/node_modules'; install = 'install {root}'; command = 'dev {root}' }
                 } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $fake 'module.json')
                 git -C $copy init -q
@@ -1162,6 +1166,30 @@ Describe 'règles d''information' {
             }
             finally { Remove-Item $copy -Recurse -Force }
         }
+        It 'lance une passe par dossier modifié' {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'frontend'), (Join-Path $copy 'node') | Out-Null
+                Set-Content (Join-Path $copy 'frontend' 'a.ts') 'export {};'
+                Set-Content (Join-Path $copy 'node' 'b.ts') 'export {};'
+                $r = Invoke-Stop $copy
+                $r.Reason | Should -Match 'fake \(frontend\)'
+                $r.Reason | Should -Match 'fake \(node\)'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'garde le comportement d''un contrôle sans roots' {
+            $copy = New-RootsCopy
+            try {
+                New-Item -ItemType Directory -Force (Join-Path $copy 'plain') | Out-Null
+                Set-Content (Join-Path $copy 'plain' 'a.ts') 'export {};'
+                $r = Invoke-Stop $copy
+                $r.Decision | Should -Be 'deny'
+                $r.Reason | Should -Match 'plain a échoué'
+                $r.Reason | Should -Not -Match 'fake'
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+        }
         It 'ne lance rien pour un fichier hors des dossiers ou d''un autre type' {
             $copy = New-RootsCopy
             try {
@@ -1172,7 +1200,7 @@ Describe 'règles d''information' {
             }
             finally { Remove-Item $copy -Recurse -Force }
         }
-        It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not (Test-Path (Join-Path $script:Root 'scripts' 'launch.ps1'))) {
+        It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
             try {
                 New-Item -ItemType Directory -Force (Join-Path $copy 'scripts'), (Join-Path $copy 'node') | Out-Null
@@ -1188,7 +1216,7 @@ Describe 'règles d''information' {
             }
             finally { Remove-Item $copy -Recurse -Force }
         }
-        It 'launch.ps1 refuse quand aucun dossier ne correspond' -Skip:(-not (Test-Path (Join-Path $script:Root 'scripts' 'launch.ps1'))) {
+        It 'launch.ps1 refuse quand aucun dossier ne correspond' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
             try {
                 New-Item -ItemType Directory -Force (Join-Path $copy 'scripts') | Out-Null

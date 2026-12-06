@@ -1,3 +1,5 @@
+#Requires -Version 7.4
+
 <#
 .SYNOPSIS
   Lance l'application en local.
@@ -21,11 +23,17 @@
 param([switch] $DryRun)
 
 $ErrorActionPreference = 'Stop'
+
+function Stop-Launch([string] $Message) {
+    Write-Host $Message -ForegroundColor Red
+    exit 1
+}
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $bricks = foreach ($manifest in Get-ChildItem (Join-Path $project '.harness' 'modules' '*' 'module.json') -ErrorAction SilentlyContinue) {
     $launch = (Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable)['launch']
     if (-not $launch) { continue }
+    if (-not $launch.command) { Stop-Launch "Le bloc launch de $($manifest.FullName) n'a pas de commande." }
     $root = @($launch.roots) | Where-Object { Test-Path -LiteralPath (Join-Path $project $_) -PathType Container } | Select-Object -First 1
     if ($root) {
         [pscustomobject]@{
@@ -39,12 +47,10 @@ $bricks = foreach ($manifest in Get-ChildItem (Join-Path $project '.harness' 'mo
 $bricks = @($bricks)
 
 if ($bricks.Count -eq 0) {
-    Write-Error "Rien à lancer : aucun module de .harness/modules ne déclare de lancement pour un dossier de ce projet."
-    exit 1
+    Stop-Launch "Rien à lancer : aucun module de .harness/modules ne déclare de lancement pour un dossier de ce projet."
 }
 if ($bricks.Count -gt 1) {
-    Write-Error "Plusieurs briques à lancer ($($bricks.Name -join ', ')) : le lancement groupé arrive en phase 6."
-    exit 1
+    Stop-Launch "Plusieurs briques à lancer ($($bricks.Name -join ', ')) : le lancement groupé arrive en phase 6."
 }
 
 $brick = $bricks[0]

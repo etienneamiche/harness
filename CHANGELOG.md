@@ -9,7 +9,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ### Modifié
 - **Contrôles de fin de tour par dossier** (#92) : un contrôle de `stopChecks` peut déclarer `roots`, la liste des dossiers où il s'applique ; `files` porte alors sur le chemin sous ce dossier, et `{root}` est remplacé par son nom. Le module `react` vise `frontend/` et `node/` : les contrôles voient enfin le code de `libs`.
-- **Typecheck du module `react`** (#92) : il lance le script `typecheck` du projet au lieu de `tsc -b`. Dans un front généré par `template-react`, ce script réécrit l'arbre des routes avant `tsc` : une route ajoutée ne bloque plus la fin du tour.
+- **Typecheck du module `react`** (#92) : il lance le script `typecheck` du projet au lieu de `tsc -b`. **À la mise à jour** : le `package.json` du front doit avoir les scripts `typecheck` et `dev` (c'est le cas d'un front généré par `template-react` et de `libs`). Dans un front généré par `template-react`, ce script réécrit l'arbre des routes avant `tsc` : une route ajoutée ne bloque plus la fin du tour.
 - **Biome du module `react`** (#92) : `preset: "recommended"` remplace `recommended: true`, déprécié par Biome 2.6, et `css.parser.tailwindDirectives` est activé (Tailwind v4 dans les CSS).
 
 ## [0.5.0] - 2026-12-03
