@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.0] - 2026-12-06
+
+Le module `react` à jour pour les premiers vrais projets de la phase 5 : contrôles de fin de tour dans `frontend/` et `node/`, Biome sans réglage déprécié, et le lancement d'un front par `scripts/launch.ps1`. Exception au gel du harness pendant les phases 5 et 6.
+
 ### Ajouté
 - **`scripts/launch.ps1`** (#92), dans une app (et `libs`) qui a le module `react` : il lance la brique que déclare le bloc `launch` d'un `module.json`, après son installation si besoin (`pnpm install` quand `node_modules` manque, puis `pnpm dev`). `-DryRun` affiche les commandes sans les lancer. Plusieurs briques ensemble et les secrets de dev viendront en phase 6.
 
