@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.1] - 2026-12-07
+
+Le module `dotnet` prêt pour `MarbleStudio.Hosting`, qui arrive dans `dotnet/` de `libs` : ses contrôles de fin de tour visent aussi ce dossier, et ses conventions passent à .NET 11. Exception au gel du harness pendant les phases 5 et 6.
+
 ### Modifié
 - **Contrôles du module `dotnet` par dossier** (#96) : `dotnet format` et le build passent par `roots` et visent `backend/` d'une app et `dotnet/` de `libs`, où arrive `MarbleStudio.Hosting`. Le contrôle des numéros de migration reste sur `backend/`. `dotnet/Directory.Build.props` est protégé comme celui de `backend/`.
 - **.NET 11** (#96) : les conventions du module `dotnet` passent de .NET 10 LTS à .NET 11 (STS, supportée jusqu'au 14 novembre 2028, comme .NET 10 LTS). **À la mise à jour** : un projet resté en .NET 10 lit désormais « .NET 11 » dans ses conventions ; monter son `global.json` et ses `TargetFramework`.
