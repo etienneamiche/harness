@@ -1200,6 +1200,15 @@ Describe 'règles d''information' {
             }
             finally { Remove-Item $copy -Recurse -Force }
         }
+        It 'le module dotnet vise backend/ d''une app et dotnet/ de libs' -Skip:(-not $HasDotnet) {
+            $checks = (Get-Content (Join-Path $script:Root '.harness' 'modules' 'dotnet' 'module.json') -Raw | ConvertFrom-Json -AsHashtable).stopChecks
+            foreach ($name in 'dotnet format', 'dotnet build') {
+                $check = $checks | Where-Object { $_.name -eq $name }
+                $check.roots | Should -Be @('backend', 'dotnet')
+                $check.command | Should -Match ' \{root\} '
+                'Api/Program.cs' | Should -Match $check.files
+            }
+        }
         It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
             try {

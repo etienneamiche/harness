@@ -4,7 +4,7 @@ Module `dotnet` du harness. S'ajoute aux conventions communes (`.harness/agents/
 
 ## Socle
 
-- **.NET 10 LTS**, version figée dans `backend/global.json`. Solution au format **`.slnx`**.
+- **.NET 11** (STS, supportée jusqu'au 14 novembre 2028, comme .NET 10 LTS), version figée dans `backend/global.json` (`dotnet/global.json` dans `libs`). Solution au format **`.slnx`**.
 - `Directory.Build.props` : `Nullable` activé, `TreatWarningsAsErrors`, analyseurs `latest-recommended`, **`EnforceCodeStyleInBuild`** (sans lui, `dotnet build` n'évalue aucune règle de style `IDExxxx`), `GenerateDocumentationFile` avec `NoWarn` `CS1591` (requis par IDE0005, sans imposer de documenter chaque membre public), et la configuration d'analyse du harness (`.harness/modules/dotnet/analyzers.globalconfig`, via `GlobalAnalyzerConfigFiles`). Ce fichier est protégé : un agent ne le modifie pas.
 - **Versions des paquets centralisées** dans `Directory.Packages.props`, tenues à jour par Renovate.
 - **Bibliothèques interdites** (devenues payantes) : MediatR, AutoMapper, FluentAssertions v8+.
@@ -123,7 +123,7 @@ Une ligne dans `Program.cs` (`builder.AddMarbleStudioDefaults()`) branche : logs
 
 - Espaces de noms déclarés sur une ligne, **constructeurs primaires**, classes **`sealed`** par défaut (les analyseurs ne le vérifient que pour les types `internal` : pour les types publics, c'est à la revue), un type par fichier, dossiers = espaces de noms.
 - Méthodes asynchrones suffixées `Async`, `CancellationToken` en dernier paramètre.
-- `dotnet format` et le build (avertissements = erreurs) tournent à chaque fin de tour d'agent.
+- `dotnet format` et le build (avertissements = erreurs) tournent à chaque fin de tour d'agent, dans `backend/` d'une app et `dotnet/` de `libs`.
 
 ## Tests
 

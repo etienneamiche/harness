@@ -4,13 +4,15 @@
   "stopChecks": [
     {
       "name": "dotnet format",
-      "files": "^backend/.*\\.(cs|csproj|props|slnx)$",
-      "command": "dotnet format backend --verbosity quiet"
+      "roots": ["backend", "dotnet"],
+      "files": "\\.(cs|csproj|props|slnx)$",
+      "command": "dotnet format {root} --verbosity quiet"
     },
     {
       "name": "dotnet build",
-      "files": "^backend/.*\\.(cs|csproj|props|slnx)$",
-      "command": "dotnet build backend --no-restore --nologo --verbosity quiet"
+      "roots": ["backend", "dotnet"],
+      "files": "\\.(cs|csproj|props|slnx)$",
+      "command": "dotnet build {root} --no-restore --nologo --verbosity quiet"
     },
     {
       "name": "migrations : numéros uniques",
