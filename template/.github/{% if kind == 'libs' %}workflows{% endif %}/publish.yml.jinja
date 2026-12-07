@@ -35,6 +35,7 @@ jobs:
         with:
           name: nuget-package
           path: ${{ runner.temp }}/nupkg
+      # Push seul : il téléverse l'archive sans la construire, n'importe quel SDK récent suffit (10, la LTS).
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
