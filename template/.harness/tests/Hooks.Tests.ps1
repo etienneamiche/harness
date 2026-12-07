@@ -743,7 +743,7 @@ Describe 'config-protection' {
         @{ path = '.eslintrc.json' }, @{ path = 'frontend/eslint.config.mjs' }, @{ path = '.editorconfig' },
         @{ path = '.harness/hooks/rules/git-guard.ps1' }, @{ path = '.claude/settings.json' },
         @{ path = '.claude/agents/dev.md' }, @{ path = '.github/workflows/ci.yml' }, @{ path = '.gitignore' }, @{ path = 'CLAUDE.md' },
-        @{ path = 'backend/Directory.Build.props' }, @{ path = 'frontend/tsconfig.app.json' }, @{ path = 'backend/pyrightconfig.json' }, @{ path = 'backend/ruff.toml' }
+        @{ path = 'backend/Directory.Build.props' }, @{ path = 'dotnet/Directory.Build.props' }, @{ path = 'frontend/tsconfig.app.json' }, @{ path = 'backend/pyrightconfig.json' }, @{ path = 'backend/ruff.toml' }
     ) { (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'deny' }
     It 'laisse modifier le code et AGENTS.md (<path>)' -ForEach @(@{ path = 'src/app.ts' }, @{ path = 'AGENTS.md' }, @{ path = 'docs/adr/0001.md' }) {
         (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'allow'
@@ -1199,6 +1199,15 @@ Describe 'règles d''information' {
                 (Invoke-Stop $copy).Decision | Should -Be 'allow'
             }
             finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'le module dotnet vise backend/ d''une app et dotnet/ de libs' -Skip:(-not $HasDotnet) {
+            $checks = (Get-Content (Join-Path $script:Root '.harness' 'modules' 'dotnet' 'module.json') -Raw | ConvertFrom-Json -AsHashtable).stopChecks
+            foreach ($name in 'dotnet format', 'dotnet build') {
+                $check = $checks | Where-Object { $_.name -eq $name }
+                $check.roots | Should -Be @('backend', 'dotnet')
+                $check.command | Should -Match ' \{root\} '
+                'Api/Program.cs' | Should -Match $check.files
+            }
         }
         It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy

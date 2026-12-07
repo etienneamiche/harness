@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Modifié
+- **Contrôles du module `dotnet` par dossier** (#96) : `dotnet format` et le build passent par `roots` et visent `backend/` d'une app et `dotnet/` de `libs`, où arrive `MarbleStudio.Hosting`. Le contrôle des numéros de migration reste sur `backend/`. `dotnet/Directory.Build.props` est protégé comme celui de `backend/`.
+- **.NET 11** (#96) : les conventions du module `dotnet` passent de .NET 10 LTS à .NET 11 (STS, supportée jusqu'au 14 novembre 2028, comme .NET 10 LTS). **À la mise à jour** : un projet resté en .NET 10 lit désormais « .NET 11 » dans ses conventions ; monter son `global.json` et ses `TargetFramework`.
+
 ## [0.6.0] - 2026-12-06
 
 Le module `react` à jour pour les premiers vrais projets de la phase 5 : contrôles de fin de tour dans `frontend/` et `node/`, Biome sans réglage déprécié, et le lancement d'un front par `scripts/launch.ps1`. Exception au gel du harness pendant les phases 5 et 6.
