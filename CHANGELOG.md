@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Publication des paquets de `libs` par la CI** (#100) : un dépôt de type `libs` reçoit `.github/workflows/publish.yml`, qui appelle le workflow réutilisable `publish-libs.yml` du harness, épinglé sur la version installée. Un tag `<paquet>-v<version>`, déclaré dans `release.json`, vérifie puis publie le paquet : sur npm par `npm stage publish` (approbation du mainteneur sur npmjs.com), sur nuget.org par `NuGet/login`. Les deux passent par *trusted publishing* (OIDC), sans jeton stocké. Exception au gel du harness pendant les phases 5 et 6. **À la mise à jour** de `libs` : ajouter `release.json`, la variable de dépôt `NUGET_USER`, et déclarer le workflow `publish.yml` comme éditeur de confiance sur npm et nuget.org.
+- Scénario `libs` dans la suite de test du harness.
+
 ## [0.6.1] - 2026-12-07
 
 Le module `dotnet` prêt pour `MarbleStudio.Hosting`, qui arrive dans `dotnet/` de `libs` : ses contrôles de fin de tour visent aussi ce dossier, et ses conventions passent à .NET 11. Exception au gel du harness pendant les phases 5 et 6.

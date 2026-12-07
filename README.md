@@ -52,7 +52,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 .claude/settings.json        modèle, permissions, hooks, plugins, claudeMdExcludes
 .claude/agents/              8 subagents à modèle imposé
 .claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
-.github/                     modèles d'issue (feature, bug) et de PR
+.github/                     modèles d'issue (feature, bug) et de PR ; dans libs, workflows/publish.yml (publication des paquets)
 .harness/
   agents/core.md             conventions communes
   harness.json               configuration des règles, selon le type de dépôt
@@ -62,6 +62,27 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
   tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project)
   tests/                     autotests Pester des hooks
 ```
+
+## Publier les paquets de `libs`
+
+Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`. Ce court workflow appelle le workflow réutilisable [`publish-libs.yml`](.github/workflows/publish-libs.yml) de ce dépôt, épinglé sur la version du harness installée : `copier update` fait suivre l'épingle.
+
+- **Un tag par paquet**, `<paquet>-v<version>` (`ui-v1.2.0`, `hosting-v0.3.0` ; une préversion comme `ui-v1.3.0-rc.1` prend l'étiquette npm `next`). Le paquet est déclaré dans `release.json`, à la racine du dépôt :
+
+  ```json
+  { "packages": {
+      "ui":      { "registry": "npm",   "path": "node/ui" },
+      "hosting": { "registry": "nuget", "path": "dotnet/src/MarbleStudio.Hosting" } } }
+  ```
+
+  Le workflow refuse un tag absent du fichier, ou dont la version diffère de celle du manifeste (`package.json`, `<Version>` du `.csproj`).
+- **npm** : lint, types, tests et build de `node/`, puis `npm stage publish` (provenance). La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
+- **nuget.org** : format, build et tests de `dotnet/`, `dotnet pack`, puis `NuGet/login` et `dotnet nuget push`.
+- **Aucun jeton stocké** : les deux registres font confiance au workflow par *trusted publishing* (OIDC). Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
+
+**À faire sur les registres, par le mainteneur** :
+- npm n'accepte un éditeur de confiance que pour un paquet qui existe : la première version se publie à la main. Ensuite, déclarer le dépôt, le workflow `publish.yml` et l'action « stage publish », puis publier une version par la CI dans les deux jours : sinon la configuration expire.
+- nuget.org : une règle de *trusted publishing* (propriétaire et dépôt GitHub, workflow `publish.yml`), active pour 7 jours jusqu'à la première publication. nuget.org ne documente pas le cas d'un workflow réutilisable : si sa règle refuse le workflow appelant, la publication NuGet devra passer dans le workflow du dépôt.
 
 ## Subagents
 
@@ -120,7 +141,7 @@ Toute règle nouvelle s'accompagne de ses tests dans `template/.harness/tests/Ho
 
 ```powershell
 ./tools/test.ps1                  # génère un projet de chaque type, puis doctor -Deep dans chacun
-./tools/test.ps1 -Kind sandbox -Keep
+./tools/test.ps1 -Scenario sandbox -Keep
 ```
 
 Versions : semver, tags `vX.Y.Z` sur `main`, notes dans [CHANGELOG.md](CHANGELOG.md).

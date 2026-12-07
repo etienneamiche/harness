@@ -1,0 +1,20 @@
+{%- set harness_ref = _copier_answers._commit if (_copier_answers._commit and '-g' not in _copier_answers._commit) else 'main' -%}
+# Publie un paquet de ce dépôt à chaque tag <paquet>-v<version> (posé par release-lib.ps1).
+# Fichier géré par le harness : la logique vit dans le workflow réutilisable du harness, épinglé sur sa version.
+# Les registres font confiance à ce fichier (trusted publishing) : ne pas le renommer.
+name: publish
+
+on:
+  push:
+    tags:
+      - '*-v[0-9]*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    uses: etienneamiche/harness/.github/workflows/publish-libs.yml@{{ harness_ref }}
+    with:
+      nuget-user: {% raw %}${{ vars.NUGET_USER }}{% endraw %}

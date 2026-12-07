@@ -1,0 +1,155 @@
+# Publie un paquet du dépôt `libs` : workflow réutilisable, appelé par le `publish.yml` que le harness pose
+# dans un dépôt de type `libs`. Le tag `<paquet>-v<version>` désigne le paquet, déclaré dans `release.json`.
+# Aucun jeton stocké : npm et nuget.org par trusted publishing (OIDC). Le tag n'est jamais interpolé dans
+# un script : il passe par une variable d'environnement.
+name: publish-libs
+
+on:
+  workflow_call:
+    inputs:
+      nuget-user:
+        description: Nom du compte nuget.org (pas un secret), pour les paquets NuGet
+        type: string
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Paquet du tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      registry: ${{ steps.package.outputs.registry }}
+      path: ${{ steps.package.outputs.path }}
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: package
+        name: Lire release.json et vérifier la version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$REF_TYPE" == tag ]] || fail "le workflow se lance sur un tag, pas sur « $REF_TYPE »"
+          [[ "$TAG" =~ ^([a-z0-9][a-z0-9-]*)-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] \
+            || fail "tag « $TAG » : forme attendue <paquet>-v<version>, par exemple ui-v1.2.0"
+          id="${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[2]}"
+          [[ -f release.json ]] || fail "release.json absent à la racine du dépôt"
+          registry=$(jq -r --arg id "$id" '.packages[$id].registry // empty' release.json)
+          path=$(jq -r --arg id "$id" '.packages[$id].path // empty' release.json)
+          [[ -n "$registry" && -n "$path" ]] || fail "paquet « $id » absent de release.json"
+          [[ -d "$path" ]] || fail "dossier « $path » du paquet « $id » introuvable"
+          case "$registry" in
+            npm)
+              declared=$(jq -r '.version' "$path/package.json")
+              [[ "$path" == node/* ]] || fail "un paquet npm vit sous node/" ;;
+            nuget)
+              projects=("$path"/*.csproj)
+              [[ ${#projects[@]} -eq 1 && -f "${projects[0]}" ]] || fail "un seul .csproj attendu dans « $path »"
+              declared=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "${projects[0]}" | head -n 1)
+              [[ "$path" == dotnet/* ]] || fail "un paquet NuGet vit sous dotnet/" ;;
+            *)
+              fail "registre « $registry » inconnu (npm ou nuget)" ;;
+          esac
+          [[ "$declared" == "$version" ]] || fail "le tag annonce $version, le manifeste du paquet déclare « $declared »"
+          {
+            echo "registry=$registry"
+            echo "path=$path"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Paquet $id $version ($registry, $path)" >> "$GITHUB_STEP_SUMMARY"
+
+  npm:
+    name: npm (staged)
+    needs: resolve
+    if: needs.resolve.outputs.registry == 'npm'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: node/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+          cache-dependency-path: node/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # npm stage publish exige npm 11.15 ou plus.
+      - run: npm install --global npm@^11.15.0
+      # La version est déposée en attente : le mainteneur l'approuve sur npmjs.com, avec sa 2FA.
+      - name: Déposer la version sur npm
+        working-directory: ${{ needs.resolve.outputs.path }}
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Une préversion ne prend jamais l'étiquette latest.
+          if [[ "$VERSION" == *-* ]]; then tag=next; else tag=latest; fi
+          npm stage publish --provenance --access public --tag "$tag"
+
+  nuget:
+    name: nuget.org
+    needs: resolve
+    if: needs.resolve.outputs.registry == 'nuget'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: dotnet/global.json
+      - name: Vérifier (format, build, tests)
+        run: |
+          set -euo pipefail
+          solution=$(ls *.slnx)
+          dotnet format "$solution" --verify-no-changes
+          dotnet build "$solution" --configuration Release
+          dotnet test --solution "$solution" --configuration Release --no-build
+      - name: Empaqueter
+        working-directory: ${{ needs.resolve.outputs.path }}
+        env:
+          OUTPUT: ${{ runner.temp }}/nupkg
+        run: dotnet pack --configuration Release --no-build --output "$OUTPUT"
+      - name: Vérifier le compte nuget.org
+        env:
+          NUGET_USER: ${{ inputs.nuget-user }}
+        run: '[[ -n "$NUGET_USER" ]] || { echo "::error::variable NUGET_USER du dépôt absente"; exit 1; }'
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ inputs.nuget-user }}
+      - name: Publier sur nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          OUTPUT: ${{ runner.temp }}/nupkg
+        run: dotnet nuget push "$OUTPUT/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
