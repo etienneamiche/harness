@@ -65,7 +65,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 
 ## Publier les paquets de `libs`
 
-Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`. Ce court workflow appelle le workflow réutilisable [`publish-libs.yml`](.github/workflows/publish-libs.yml) de ce dépôt, épinglé sur la version du harness installée : `copier update` fait suivre l'épingle.
+Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`. Il appelle le workflow réutilisable [`publish-libs.yml`](.github/workflows/publish-libs.yml) de ce dépôt, épinglé sur la version du harness installée (`main` pour une version de développement) : `copier update` fait suivre l'épingle.
 
 - **Un tag par paquet**, `<paquet>-v<version>` (`ui-v1.2.0`, `hosting-v0.3.0` ; une préversion comme `ui-v1.3.0-rc.1` prend l'étiquette npm `next`). Le paquet est déclaré dans `release.json`, à la racine du dépôt :
 
@@ -76,13 +76,14 @@ Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`.
   ```
 
   Le workflow refuse un tag absent du fichier, ou dont la version diffère de celle du manifeste (`package.json`, `<Version>` du `.csproj`).
-- **npm** : lint, types, tests et build de `node/`, puis `npm stage publish` (provenance). La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
-- **nuget.org** : format, build et tests de `dotnet/`, `dotnet pack`, puis `NuGet/login` et `dotnet nuget push`.
-- **Aucun jeton stocké** : les deux registres font confiance au workflow par *trusted publishing* (OIDC). Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
+- **Vérifier, puis publier, dans des jobs distincts.** La vérification et l'empaquetage exécutent le code des dépendances : ils tournent sans droit OIDC et déposent l'archive en artefact. Seuls les jobs de publication, qui n'exécutent aucun code du dépôt, portent `id-token: write`.
+- **npm** : lint, types, tests et build de `node/`, `npm pack`, puis `npm stage publish` de l'archive (provenance), dans le workflow réutilisable. La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
+- **nuget.org** : format, build et tests de `dotnet/` et `dotnet pack` dans le workflow réutilisable ; `NuGet/login` et `dotnet nuget push` dans `publish.yml` du dépôt, car nuget.org n'accepte que des jetons émis par un workflow du dépôt déclaré dans sa règle.
+- **Aucun jeton stocké** : les deux registres font confiance à `publish.yml` par *trusted publishing* (OIDC). Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
 
 **À faire sur les registres, par le mainteneur** :
 - npm n'accepte un éditeur de confiance que pour un paquet qui existe : la première version se publie à la main. Ensuite, déclarer le dépôt, le workflow `publish.yml` et l'action « stage publish », puis publier une version par la CI dans les deux jours : sinon la configuration expire.
-- nuget.org : une règle de *trusted publishing* (propriétaire et dépôt GitHub, workflow `publish.yml`), active pour 7 jours jusqu'à la première publication. nuget.org ne documente pas le cas d'un workflow réutilisable : si sa règle refuse le workflow appelant, la publication NuGet devra passer dans le workflow du dépôt.
+- nuget.org : une règle de *trusted publishing* sur le dépôt `libs` et le workflow `publish.yml`, active pour 7 jours jusqu'à la première publication.
 
 ## Subagents
 

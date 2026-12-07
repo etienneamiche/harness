@@ -1,7 +1,11 @@
-{%- set harness_ref = _copier_answers._commit if (_copier_answers._commit and '-g' not in _copier_answers._commit) else 'main' -%}
-# Publie un paquet de ce dépôt à chaque tag <paquet>-v<version> (posé par release-lib.ps1).
-# Fichier géré par le harness : la logique vit dans le workflow réutilisable du harness, épinglé sur sa version.
-# Les registres font confiance à ce fichier (trusted publishing) : ne pas le renommer.
+{%- set c = _copier_answers._commit or '' -%}
+{%- set parts = c[1:].split('.') -%}
+{%- set is_release = c.startswith('v') and parts | length == 3 and (parts | select('ne', '') | list | length == 3) and c[1:].replace('.', '').isdigit() -%}
+{%- set harness_ref = c if is_release else 'main' -%}
+# Publie un paquet de ce dépôt à chaque tag <paquet>-v<version>.
+# Fichier géré par le harness. La vérification, l'empaquetage et la publication npm vivent dans le workflow
+# réutilisable du harness, épinglé sur sa version. Le push NuGet reste ici : nuget.org n'accepte que des
+# jetons émis par un workflow de ce dépôt. Les registres font confiance à ce fichier : ne pas le renommer.
 name: publish
 
 on:
@@ -9,12 +13,42 @@ on:
     tags:
       - '*-v[0-9]*'
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
-  publish:
+  package:
     uses: etienneamiche/harness/.github/workflows/publish-libs.yml@{{ harness_ref }}
-    with:
-      nuget-user: {% raw %}${{ vars.NUGET_USER }}{% endraw %}
+    permissions:
+      contents: read
+      id-token: write
+{% raw %}
+  publish-nuget:
+    name: NuGet, publication
+    needs: package
+    if: needs.package.outputs.registry == 'nuget'
+    runs-on: ubuntu-latest
+    # Seul droit OIDC du dépôt pour NuGet : ce job n'exécute aucun code du dépôt ni de ses dépendances.
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-package
+          path: ${{ runner.temp }}/nupkg
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Vérifier le compte nuget.org
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: '[[ -n "$NUGET_USER" ]] || { echo "::error::variable NUGET_USER du dépôt absente"; exit 1; }'
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publier sur nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          PACKAGE_DIR: ${{ runner.temp }}/nupkg
+        run: dotnet nuget push "$PACKAGE_DIR/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+{%- endraw %}

@@ -82,7 +82,7 @@ foreach ($name in $Scenario) {
     if ($k -eq 'libs') {
         $content = (Test-Path $publish) ? (Get-Content $publish -Raw) : ''
         $ok = $content -match 'uses: etienneamiche/harness/\.github/workflows/publish-libs\.yml@(main|v\d+\.\d+\.\d+)\r?\n' -and
-            $content.Contains('nuget-user: ${{ vars.NUGET_USER }}') -and $content.Contains('id-token: write')
+            $content.Contains('user: ${{ vars.NUGET_USER }}') -and $content.Contains('path: ${{ runner.temp }}/nupkg') -and $content.Contains('id-token: write')
         if ($ok) { Write-Host 'workflow de publication : OK' }
         else { Write-Host 'workflow de publication absent ou mal rendu' -ForegroundColor Red; $failed++ }
     }
