@@ -4,7 +4,8 @@
 # Deux temps : la vérification et l'empaquetage tournent sans droit OIDC (ils exécutent le code des dépendances) ;
 # la publication récupère l'archive et porte seule `id-token: write`. npm publie ici, par `npm stage publish`.
 # nuget.org n'accepte que des jetons émis par un workflow du dépôt du paquet : son push vit dans `publish.yml`,
-# qui récupère l'artefact `nuget-package`. Le tag n'est jamais interpolé dans un script.
+# qui récupère l'artefact `nuget-package`. Le tag n'est jamais interpolé dans un script. Seul un commit présent
+# sur la branche par défaut se publie : un tag posé ailleurs s'arrête au premier job.
 name: publish-libs
 
 on:
@@ -32,6 +33,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Tout l'historique : la branche par défaut sert au contrôle ci-dessous.
+          fetch-depth: 0
+      # Seul un commit fusionné se publie : un tag posé sur une branche de travail est refusé.
+      - id: on-default-branch
+        name: Vérifier que le commit tagué est sur la branche par défaut
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ -n "$DEFAULT_BRANCH" ]] || fail "branche par défaut du dépôt inconnue"
+          git rev-parse --verify --quiet "refs/remotes/origin/$DEFAULT_BRANCH" > /dev/null \
+            || fail "branche « $DEFAULT_BRANCH » absente de l'historique récupéré"
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH" \
+            || fail "le tag « $TAG » vise un commit absent de « $DEFAULT_BRANCH » : fusionner d'abord, puis taguer ce commit-là"
       - id: package
         name: Lire release.json et vérifier la version
         shell: bash

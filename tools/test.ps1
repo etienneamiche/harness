@@ -14,7 +14,7 @@
       sandbox : kind=sandbox, modules react + dotnet + game ;
       python  : kind=app, modules react + python ;
       root    : kind=root, aucun module ;
-      libs    : kind=libs, modules react + dotnet (workflow de publication) ;
+      libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
       invalid, invalid2, invalid3 : combinaisons refusées (game sans dotnet,
       python avec dotnet, infra hors du type infra) : Copier doit échouer.
@@ -48,6 +48,71 @@ $scenarios = @{
     invalid = @{ Kind = 'app';     Modules = '["react", "game"]'; MustFail = 'game s''utilise avec dotnet et react' }
     invalid2 = @{ Kind = 'app';    Modules = '["react", "dotnet", "python"]'; MustFail = 'un seul backend' }
     invalid3 = @{ Kind = 'app';    Modules = '["infra"]'; MustFail = 'réservé au dépôt d''infrastructure' }
+}
+
+# Script `run` d'une étape de publish-libs.yml, repérée par son id, sans son indentation YAML.
+function Get-WorkflowStepScript([string] $Id) {
+    $lines = Get-Content (Join-Path $repo '.github' 'workflows' 'publish-libs.yml')
+    $i = 0
+    while ($i -lt $lines.Count -and $lines[$i] -notmatch "^\s*- id: $([regex]::Escape($Id))\s*$") { $i++ }
+    while ($i -lt $lines.Count -and $lines[$i] -notmatch '^\s*run: \|\s*$') { $i++ }
+    if ($i -ge $lines.Count) { throw "étape « $Id » sans script dans publish-libs.yml" }
+    $indent = $null
+    $body = foreach ($line in $lines[($i + 1)..($lines.Count - 1)]) {
+        if ($line.Trim() -eq '') { ''; continue }
+        $lead = $line.Length - $line.TrimStart().Length
+        $indent ??= $lead
+        if ($lead -lt $indent) { break }
+        $line.Substring($indent)
+    }
+    ($body -join "`n") + "`n"
+}
+
+# bash de Git for Windows (celui de System32 serait WSL), ou celui du système ailleurs.
+function Get-Bash {
+    if (-not $IsWindows) { return 'bash' }
+    $dir = Split-Path (Get-Command git -ErrorAction Stop).Source
+    while ($dir) {
+        $bash = Join-Path $dir 'bin' 'bash.exe'
+        if (Test-Path -LiteralPath $bash) { return $bash }
+        $dir = Split-Path $dir
+    }
+    throw 'bash de Git introuvable'
+}
+
+# Le contrôle « commit sur la branche par défaut » de publish-libs.yml, joué par bash sur un dépôt
+# jetable : un commit de main passe ; une autre branche, une branche absente ou inconnue sont refusées.
+function Test-DefaultBranchCheck([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'check.sh'
+    [IO.File]::WriteAllText($script, (Get-WorkflowStepScript 'on-default-branch'))
+    $git = '-C', $Dir, '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+        '-c', 'user.name=harness-test', '-c', 'user.email=harness-test@example.invalid'
+    git init -q -b main $Dir
+    git @git commit -q --allow-empty -m main
+    git @git update-ref refs/remotes/origin/main HEAD
+    git @git switch -q -c work
+    git @git commit -q --allow-empty -m work
+    $bash = Get-Bash
+    $cases = @(
+        @{ Name = 'commit de main'; Ref = 'main'; Branch = 'main' }
+        @{ Name = 'commit hors de main'; Ref = 'work'; Branch = 'main'; Reason = 'absent de « main »' }
+        @{ Name = 'branche absente'; Ref = 'main'; Branch = 'develop'; Reason = 'absente de l''historique' }
+        @{ Name = 'branche inconnue'; Ref = 'main'; Branch = ''; Reason = 'branche par défaut du dépôt inconnue' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        git @git switch -q --detach $c.Ref
+        $env:TAG = 'ui-v1.0.0'
+        $env:DEFAULT_BRANCH = $c.Branch
+        Push-Location $Dir
+        try { $out = & $bash $script.Replace('\', '/') 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { Pop-Location; Remove-Item Env:TAG, Env:DEFAULT_BRANCH -ErrorAction SilentlyContinue }
+        $ok = $c.Reason ? ($code -ne 0 -and $out.Contains($c.Reason)) : ($code -eq 0)
+        if ($ok) { Write-Host "contrôle de la branche par défaut, $($c.Name) : OK" }
+        else { Write-Host "contrôle de la branche par défaut, $($c.Name) : attendu $($c.Reason ? "un refus « $($c.Reason) »" : 'un succès'), obtenu (code $code) $out" -ForegroundColor Red; $errors++ }
+    }
+    $errors
 }
 
 foreach ($name in $Scenario) {
@@ -85,6 +150,7 @@ foreach ($name in $Scenario) {
             $content.Contains('user: ${{ vars.NUGET_USER }}') -and $content.Contains('path: ${{ runner.temp }}/nupkg') -and $content.Contains('id-token: write')
         if ($ok) { Write-Host 'workflow de publication : OK' }
         else { Write-Host 'workflow de publication absent ou mal rendu' -ForegroundColor Red; $failed++ }
+        if (Test-DefaultBranchCheck (Join-Path $work 'default-branch-check')) { $failed++ }
     }
     elseif (Test-Path (Join-Path $dest '.github' 'workflows')) {
         Write-Host "workflow posé hors de libs (kind=$k)" -ForegroundColor Red; $failed++
