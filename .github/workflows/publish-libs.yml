@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
-          [[ -n "$DEFAULT_BRANCH" ]] || fail "branche par défaut du dépôt inconnue"
+          [[ -n "${DEFAULT_BRANCH:-}" ]] || fail "branche par défaut du dépôt inconnue"
           git rev-parse --verify --quiet "refs/remotes/origin/$DEFAULT_BRANCH" > /dev/null \
             || fail "branche « $DEFAULT_BRANCH » absente de l'historique récupéré"
           git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH" \
