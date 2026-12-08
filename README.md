@@ -77,7 +77,7 @@ Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`.
 
   Le workflow refuse un tag absent du fichier, ou dont la version diffère de celle du manifeste (`package.json`, `<Version>` du `.csproj`).
 - **Vérifier, puis publier, dans des jobs distincts.** La vérification et l'empaquetage exécutent le code des dépendances : ils tournent sans droit OIDC et déposent l'archive en artefact. Seuls les jobs de publication, qui n'exécutent aucun code du dépôt, portent `id-token: write`.
-- **npm** : lint, types, tests et build de `node/`, `npm pack`, puis `npm stage publish` de l'archive (provenance), dans le workflow réutilisable. La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
+- **npm** : lint, types, tests et build de `node/`, `pnpm pack` (protocoles `workspace:` et `catalog:` réécrits), puis `npm stage publish` de l'archive (provenance), dans le workflow réutilisable. La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
 - **nuget.org** : format, build et tests de `dotnet/` et `dotnet pack` dans le workflow réutilisable ; `NuGet/login` et `dotnet nuget push` dans `publish.yml` du dépôt, car nuget.org n'accepte que des jetons émis par un workflow du dépôt déclaré dans sa règle.
 - **Aucun jeton stocké** : les deux registres font confiance à `publish.yml` par *trusted publishing* (OIDC). Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
 
