@@ -1,0 +1,186 @@
+# Vérifie et publie un paquet du dépôt `libs` : workflow réutilisable, appelé par le `publish.yml` que le harness
+# pose dans un dépôt de type `libs`. Le tag `<paquet>-v<version>` désigne le paquet, déclaré dans `release.json`.
+#
+# Deux temps : la vérification et l'empaquetage tournent sans droit OIDC (ils exécutent le code des dépendances) ;
+# la publication récupère l'archive et porte seule `id-token: write`. npm publie ici, par `npm stage publish`.
+# nuget.org n'accepte que des jetons émis par un workflow du dépôt du paquet : son push vit dans `publish.yml`,
+# qui récupère l'artefact `nuget-package`. Le tag n'est jamais interpolé dans un script.
+name: publish-libs
+
+on:
+  workflow_call:
+    outputs:
+      registry:
+        description: Registre du paquet du tag (npm ou nuget)
+        value: ${{ jobs.resolve.outputs.registry }}
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Paquet du tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      registry: ${{ steps.package.outputs.registry }}
+      path: ${{ steps.package.outputs.path }}
+      version: ${{ steps.package.outputs.version }}
+      npm-tag: ${{ steps.package.outputs.npm-tag }}
+      node-version: ${{ steps.package.outputs.node-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: package
+        name: Lire release.json et vérifier la version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$REF_TYPE" == tag ]] || fail "le workflow se lance sur un tag, pas sur « $REF_TYPE »"
+          [[ "$TAG" =~ ^([a-z0-9][a-z0-9-]*)-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] \
+            || fail "tag « $TAG » : forme attendue <paquet>-v<version>, par exemple ui-v1.2.0"
+          id="${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[2]}"
+          [[ -f release.json ]] || fail "release.json absent à la racine du dépôt"
+          registry=$(jq -r --arg id "$id" '.packages[$id].registry // empty' release.json)
+          path=$(jq -r --arg id "$id" '.packages[$id].path // empty' release.json)
+          [[ -n "$registry" && -n "$path" ]] || fail "paquet « $id » absent de release.json"
+          [[ -d "$path" ]] || fail "dossier « $path » du paquet « $id » introuvable"
+          node_version=''
+          case "$registry" in
+            npm)
+              [[ "$path" == node/* ]] || fail "un paquet npm vit sous node/"
+              declared=$(jq -r '.version' "$path/package.json")
+              node_version=$(tr -d '[:space:]' < node/.node-version) ;;
+            nuget)
+              [[ "$path" == dotnet/* ]] || fail "un paquet NuGet vit sous dotnet/"
+              projects=("$path"/*.csproj)
+              [[ ${#projects[@]} -eq 1 && -f "${projects[0]}" ]] || fail "un seul .csproj attendu dans « $path »"
+              declared=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "${projects[0]}" | head -n 1) ;;
+            *)
+              fail "registre « $registry » inconnu (npm ou nuget)" ;;
+          esac
+          [[ "$declared" == "$version" ]] || fail "le tag annonce $version, le manifeste du paquet déclare « $declared »"
+          # Une préversion ne prend jamais l'étiquette npm latest.
+          if [[ "$version" == *-* ]]; then npm_tag=next; else npm_tag=latest; fi
+          {
+            echo "registry=$registry"
+            echo "path=$path"
+            echo "version=$version"
+            echo "npm-tag=$npm_tag"
+            echo "node-version=$node_version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Paquet $id $version ($registry, $path)" >> "$GITHUB_STEP_SUMMARY"
+
+  build-npm:
+    name: npm, vérification et archive
+    needs: resolve
+    if: needs.resolve.outputs.registry == 'npm'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: node/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: node/.node-version
+          cache: pnpm
+          cache-dependency-path: node/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Archive du paquet
+        working-directory: ${{ needs.resolve.outputs.path }}
+        env:
+          OUTPUT: ${{ runner.temp }}/package
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUTPUT"
+          # pnpm pack remplace les protocoles workspace: et catalog: par les versions réelles.
+          pnpm pack --pack-destination "$OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-npm:
+    name: npm, dépôt en attente
+    needs: [resolve, build-npm]
+    runs-on: ubuntu-latest
+    # Seul job avec un droit OIDC : il n'exécute aucun code du dépôt ni de ses dépendances.
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ needs.resolve.outputs.node-version }}
+          registry-url: https://registry.npmjs.org
+      # npm stage publish exige npm 11.15 ou plus : version figée.
+      - run: npm install --global npm@11.21.3
+      # La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
+      - name: Déposer la version sur npm
+        env:
+          PACKAGE_DIR: ${{ runner.temp }}/package
+          NPM_TAG: ${{ needs.resolve.outputs.npm-tag }}
+        run: |
+          set -euo pipefail
+          archives=("$PACKAGE_DIR"/*.tgz)
+          [[ ${#archives[@]} -eq 1 ]] || { echo "::error::une seule archive attendue"; exit 1; }
+          npm stage publish "${archives[0]}" --provenance --access public --tag "$NPM_TAG"
+
+  build-nuget:
+    name: NuGet, vérification et paquet
+    needs: resolve
+    if: needs.resolve.outputs.registry == 'nuget'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: dotnet/global.json
+      - name: Vérifier (format, build, tests)
+        run: |
+          set -euo pipefail
+          solution=$(ls *.slnx)
+          dotnet format "$solution" --verify-no-changes
+          dotnet build "$solution" --configuration Release
+          dotnet test --solution "$solution" --configuration Release --no-build
+      - name: Empaqueter
+        working-directory: ${{ needs.resolve.outputs.path }}
+        env:
+          OUTPUT: ${{ runner.temp }}/nupkg
+        run: dotnet pack --configuration Release --no-build --output "$OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-package
+          path: ${{ runner.temp }}/nupkg/*.nupkg
+          if-no-files-found: error
+          retention-days: 7

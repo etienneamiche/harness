@@ -14,6 +14,7 @@
       sandbox : kind=sandbox, modules react + dotnet + game ;
       python  : kind=app, modules react + python ;
       root    : kind=root, aucun module ;
+      libs    : kind=libs, modules react + dotnet (workflow de publication) ;
       infra   : kind=infra, module infra ;
       invalid, invalid2, invalid3 : combinaisons refusées (game sans dotnet,
       python avec dotnet, infra hors du type infra) : Copier doit échouer.
@@ -23,8 +24,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('sandbox', 'python', 'root', 'infra', 'invalid', 'invalid2', 'invalid3')]
-    [string[]] $Scenario = @('sandbox', 'python', 'root', 'infra', 'invalid', 'invalid2', 'invalid3'),
+    [ValidateSet('sandbox', 'python', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3')]
+    [string[]] $Scenario = @('sandbox', 'python', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3'),
     [switch] $Keep
 )
 
@@ -42,6 +43,7 @@ $scenarios = @{
     sandbox = @{ Kind = 'sandbox'; Modules = '["react", "dotnet", "game"]' }
     python  = @{ Kind = 'app';     Modules = '["react", "python"]' }
     root    = @{ Kind = 'root';    Modules = '[]' }
+    libs    = @{ Kind = 'libs';    Modules = '["react", "dotnet"]' }
     infra   = @{ Kind = 'infra';   Modules = '["infra"]' }
     invalid = @{ Kind = 'app';     Modules = '["react", "game"]'; MustFail = 'game s''utilise avec dotnet et react' }
     invalid2 = @{ Kind = 'app';    Modules = '["react", "dotnet", "python"]'; MustFail = 'un seul backend' }
@@ -72,6 +74,21 @@ foreach ($name in $Scenario) {
 
     pwsh -NoProfile -File (Join-Path $dest '.harness' 'tools' 'doctor.ps1') -Deep -Offline
     if ($LASTEXITCODE -ne 0) { $failed++ }
+
+    # Le workflow de publication n'existe que dans libs. Il appelle le workflow réutilisable du
+    # harness, épinglé sur la version installée (main pour une version de développement), et
+    # garde l'expression GitHub intacte (le rendu Jinja ne doit pas la consommer).
+    $publish = Join-Path $dest '.github' 'workflows' 'publish.yml'
+    if ($k -eq 'libs') {
+        $content = (Test-Path $publish) ? (Get-Content $publish -Raw) : ''
+        $ok = $content -match 'uses: etienneamiche/harness/\.github/workflows/publish-libs\.yml@(main|v\d+\.\d+\.\d+)\r?\n' -and
+            $content.Contains('user: ${{ vars.NUGET_USER }}') -and $content.Contains('path: ${{ runner.temp }}/nupkg') -and $content.Contains('id-token: write')
+        if ($ok) { Write-Host 'workflow de publication : OK' }
+        else { Write-Host 'workflow de publication absent ou mal rendu' -ForegroundColor Red; $failed++ }
+    }
+    elseif (Test-Path (Join-Path $dest '.github' 'workflows')) {
+        Write-Host "workflow posé hors de libs (kind=$k)" -ForegroundColor Red; $failed++
+    }
 
     # Un projet tout juste généré doit se commiter : le hook pre-commit (gitleaks) ne doit
     # rien trouver dans les fichiers du harness eux-mêmes.
