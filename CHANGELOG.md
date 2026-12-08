@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Corrigé
+- **Publication de `libs` réservée aux commits fusionnés** (#104) : `publish-libs.yml` refuse, dès son premier job, un tag `<paquet>-v<version>` posé sur un commit absent de la branche par défaut du dépôt. Un tag sur une branche de travail publiait le paquet sans revue. Le contrôle est joué par la suite de test (scénario `libs`). Exception au gel du harness pendant les phases 5 et 6.
+
 ## [0.6.2] - 2026-12-08
 
 La publication des paquets de `libs` par la CI, sans jeton stocké : un tag par paquet déclenche un workflow réutilisable du harness, appelé depuis `libs`. Exception au gel du harness pendant les phases 5 et 6.
