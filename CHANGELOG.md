@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.2] - 2026-12-08
+
+La publication des paquets de `libs` par la CI, sans jeton stocké : un tag par paquet déclenche un workflow réutilisable du harness, appelé depuis `libs`. Exception au gel du harness pendant les phases 5 et 6.
+
 ### Ajouté
 - **Publication des paquets de `libs` par la CI** (#100) : un dépôt de type `libs` reçoit `.github/workflows/publish.yml`, qui appelle le workflow réutilisable `publish-libs.yml` du harness, épinglé sur la version installée. Un tag `<paquet>-v<version>`, déclaré dans `release.json`, vérifie et empaquette le paquet sans droit OIDC, puis le publie dans un job à part : sur npm par `npm stage publish` (approbation du mainteneur sur npmjs.com), sur nuget.org par `NuGet/login`, depuis `publish.yml`, car nuget.org n'accepte que des jetons émis par un workflow du dépôt. Les deux passent par *trusted publishing* (OIDC), sans jeton stocké. Exception au gel du harness pendant les phases 5 et 6. **À la mise à jour** de `libs` : ajouter `release.json`, la variable de dépôt `NUGET_USER`, et déclarer le workflow `publish.yml` comme éditeur de confiance sur npm et nuget.org.
 - Scénario `libs` dans la suite de test du harness.
