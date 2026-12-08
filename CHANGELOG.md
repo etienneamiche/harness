@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.3] - 2026-12-08
+
+La publication des paquets de `libs` réservée aux commits fusionnés : un tag posé hors de la branche par défaut ne publie plus rien. Exception au gel du harness pendant les phases 5 et 6.
+
 ### Corrigé
 - **Publication de `libs` réservée aux commits fusionnés** (#104) : `publish-libs.yml` refuse, dès son premier job, un tag `<paquet>-v<version>` posé sur un commit absent de la branche par défaut du dépôt. Un tag sur une branche de travail publiait le paquet sans revue. Le contrôle est joué par la suite de test (scénario `libs`). Exception au gel du harness pendant les phases 5 et 6.
 
