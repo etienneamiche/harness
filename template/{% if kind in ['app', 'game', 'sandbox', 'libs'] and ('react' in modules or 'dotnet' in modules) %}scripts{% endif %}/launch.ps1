@@ -75,8 +75,12 @@ if ($SecretsFile) {
 else {
     $secrets = $null
     $answers = Join-Path $project '.copier-answers.harness.yml'
-    $name = if (Test-Path -LiteralPath $answers) {
-        (Select-String -LiteralPath $answers -Pattern '^project_name:\s*[''"]?([\w.-]+)[''"]?\s*$' | Select-Object -First 1)?.Matches[0].Groups[1].Value
+    # Un nom absent ou inattendu (séparateur de chemin, `..`) laisse simplement l'app sans secret.
+    $name = $null
+    $line = if (Test-Path -LiteralPath $answers) { Select-String -LiteralPath $answers -Pattern '^project_name:\s*(.+?)\s*$' | Select-Object -First 1 }
+    if ($line) {
+        $value = $line.Matches[0].Groups[1].Value.Trim('''', '"')
+        if ($value -match '^[\w. -]+$' -and $value -notmatch '\.\.') { $name = $value }
     }
     if ($name) {
         $candidate = Join-Path (Split-Path $project -Parent) 'homelab' 'secrets' 'dev' "$name.sops.yaml"

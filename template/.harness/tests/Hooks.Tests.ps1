@@ -1313,7 +1313,7 @@ Describe 'règles d''information' {
                 # Un dossier parent jetable qui joue la racine services : le projet `demo` (module
                 # factice dont les commandes ne font qu'écrire), et à côté homelab/secrets/dev/.
                 # Un sops factice, seul sur le PATH avec pwsh, note ses arguments sans rien lancer.
-                function New-SecretsCopy([switch] $WithSecrets) {
+                function New-SecretsCopy([switch] $WithSecrets, [string] $Answers = "_commit: v0.0.0`nproject_name: demo`n", [string] $SecretName = 'demo') {
                     $parent = Join-Path ([IO.Path]::GetTempPath()) "harness-secrets-$([guid]::NewGuid())"
                     $copy = Join-Path $parent 'demo'
                     New-Item -ItemType Directory -Force (Join-Path $copy 'scripts'), (Join-Path $copy 'node' 'node_modules') | Out-Null
@@ -1322,10 +1322,10 @@ Describe 'règles d''information' {
                     New-Item -ItemType Directory -Force $fake | Out-Null
                     @{ name = 'fake'; launch = @{ name = 'front'; roots = @('node'); installed = '{root}/node_modules'; install = "Write-Output 'install {root}'"; command = "Write-Output 'dev {root}'; exit 3" } } |
                         ConvertTo-Json -Depth 5 | Set-Content (Join-Path $fake 'module.json')
-                    Set-Content (Join-Path $copy '.copier-answers.harness.yml') "_commit: v0.0.0`nproject_name: demo`n"
+                    Set-Content (Join-Path $copy '.copier-answers.harness.yml') $Answers
                     if ($WithSecrets) {
                         New-Item -ItemType Directory -Force (Join-Path $parent 'homelab' 'secrets' 'dev') | Out-Null
-                        Set-Content (Join-Path $parent 'homelab' 'secrets' 'dev' 'demo.sops.yaml') 'chiffré: non'
+                        Set-Content (Join-Path $parent 'homelab' 'secrets' 'dev' "$SecretName.sops.yaml") 'chiffré: non'
                     }
                     $bin = Join-Path $parent 'bin'
                     New-Item -ItemType Directory -Force $bin | Out-Null
@@ -1369,6 +1369,30 @@ Describe 'règles d''information' {
                     [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encoded)) | Should -Be "Write-Output 'dev node'; exit 3"
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
+            }
+            It 'un project_name absent ou inattendu laisse le lancement sans secret' {
+                foreach ($answers in "_commit: v0.0.0`n", "project_name: ../demo`n", "project_name:`n") {
+                    $f = New-SecretsCopy -WithSecrets -Answers $answers
+                    try {
+                        $r = Invoke-SecretsLaunch $f
+                        $r.Code | Should -Be 3 -Because $answers
+                        $r.Out | Should -Match '(?m)^dev node'
+                        $r.Out | Should -Not -Match 'secrets de dev'
+                        Test-Path $f.Log | Should -BeFalse
+                    }
+                    finally { Remove-Item $f.Parent -Recurse -Force }
+                }
+            }
+            It 'un project_name entre guillemets ou avec une espace trouve son fichier' {
+                foreach ($case in @(@{ Answers = "project_name: 'demo'`n"; Name = 'demo' }, @{ Answers = "project_name: Mon jeu`n"; Name = 'Mon jeu' })) {
+                    $f = New-SecretsCopy -WithSecrets -Answers $case.Answers -SecretName $case.Name
+                    try {
+                        $r = Invoke-SecretsLaunch $f
+                        $r.Code | Should -Be 5 -Because $case.Answers
+                        @(Get-Content $f.Log -Raw | ConvertFrom-Json)[1] | Should -Be (Join-Path $f.Parent 'homelab' 'secrets' 'dev' "$($case.Name).sops.yaml")
+                    }
+                    finally { Remove-Item $f.Parent -Recurse -Force }
+                }
             }
             It '-DryRun annonce les secrets sans appeler sops' {
                 $f = New-SecretsCopy -WithSecrets
@@ -1434,6 +1458,15 @@ Describe 'règles d''information' {
                     $r.Out | Should -Not -Match 'valeur-de-test'
                     # Aucun fichier n'est apparu pendant le lancement (pas de copie en clair).
                     @(Get-ChildItem $f.Parent -Recurse -File).FullName | Should -Be $before
+
+                    # Le code non nul de la commande traverse sops exec-env.
+                    @{ name = 'fake'; launch = @{ name = 'front'; roots = @('node'); command = 'if ($env:ZZ_HARNESS_SECRET) { exit 9 }; exit 1' } } |
+                        ConvertTo-Json -Depth 5 | Set-Content (Join-Path $f.Copy '.harness' 'modules' 'fake' 'module.json')
+                    $code = Invoke-WithEnv @{ SOPS_AGE_KEY_FILE = $key; PATH = $path } {
+                        & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $f.Copy 'scripts' 'launch.ps1') *>&1 | Out-Null
+                        $LASTEXITCODE
+                    }
+                    $code | Should -Be 9
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
             }
