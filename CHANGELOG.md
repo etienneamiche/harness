@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.4] - 2026-12-09
+
+Le lancement de l'API .NET par `scripts/launch.ps1`, pour les apps « .NET seul » de `template-dotnet` ; un projet qui a `frontend/` et `backend/` ne lance plus son front, jusqu'au lancement groupé. Livrable de la phase 6, permis pendant le gel du harness.
+
 ### Ajouté
 - **Lancement de l'API .NET** (#108) : le module `dotnet` déclare un bloc `launch` qui lance l'unique projet `backend/src/*.Api` par `dotnet watch --non-interactive`, et refuse s'il n'y en a aucun ou plusieurs ; il ne vise pas `dotnet/` de `libs`, qui n'a rien à lancer. `scripts/launch.ps1` est posé dans une app, un jeu, le bac à sable ou `libs` qui a le module `react` ou `dotnet`, donc aussi dans une app « .NET seul ». Livrable de la phase 6, permis pendant le gel du harness.
 - Scénario `dotnet` (app « .NET seul ») dans la suite de test du harness, qui vérifie aussi, pour chaque scénario, que `scripts/launch.ps1` n'est posé que là où un module se lance.
