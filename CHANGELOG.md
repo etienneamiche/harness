@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Secrets de dev au lancement** (#112) : `scripts/launch.ps1` fait passer la commande de lancement par `sops exec-env` quand l'app a un fichier de secrets de dev, `homelab/secrets/dev/<project_name>.sops.yaml` dans le dossier voisin du projet, ou celui de `-SecretsFile`. Les valeurs n'arrivent que dans l'environnement du processus lancé ; l'installation ne les reçoit pas, et `-DryRun` ne déchiffre rien. Sans fichier (ou sans `project_name` reconnu), rien ne change. **Un fichier présent sans `sops` installé arrête le lancement** : `sops` vient du profil admin de `setup-workstation.ps1`. Livrable de la phase 6, permis pendant le gel du harness.
+
 ## [0.6.4] - 2026-12-09
 
 Le lancement de l'API .NET par `scripts/launch.ps1`, pour les apps « .NET seul » de `template-dotnet` ; un projet qui a `frontend/` et `backend/` ne lance plus son front, jusqu'au lancement groupé. Livrable de la phase 6, permis pendant le gel du harness.
