@@ -7,12 +7,12 @@
 .DESCRIPTION
   Fichier commun géré par le harness : il lit ce que chaque module déclare dans
   .harness/modules/<module>/module.json (bloc `launch`), et lance la brique trouvée dans le projet.
-  `roots` liste les dossiers possibles (frontend/ d'une app, node/ de libs) : le premier présent
-  est retenu, et {root} est remplacé par son nom. Si le dossier `installed` manque, la commande
-  `install` passe d'abord.
+  `roots` liste les dossiers possibles (frontend/ d'une app, node/ de libs, backend/ d'une app) :
+  le premier présent est retenu, et {root} est remplacé par son nom. Si le dossier `installed`
+  manque, la commande `install` passe d'abord.
 
-  Phase 5 : une seule brique (le front). Le lancement de plusieurs briques ensemble et les secrets
-  de dev arrivent en phase 6.
+  Une seule brique à la fois : le front (module react) ou l'API (module dotnet). Le lancement de
+  plusieurs briques ensemble et les secrets de dev arrivent plus tard dans la phase 6.
 
 .PARAMETER DryRun
   Affiche les commandes sans les lancer.
@@ -50,7 +50,7 @@ if ($bricks.Count -eq 0) {
     Stop-Launch "Rien à lancer : aucun module de .harness/modules ne déclare de lancement pour un dossier de ce projet."
 }
 if ($bricks.Count -gt 1) {
-    Stop-Launch "Plusieurs briques à lancer ($($bricks.Name -join ', ')) : le lancement groupé arrive en phase 6."
+    Stop-Launch "Plusieurs briques à lancer ($($bricks.Name -join ', ')) : le lancement groupé n'existe pas encore."
 }
 
 $brick = $bricks[0]

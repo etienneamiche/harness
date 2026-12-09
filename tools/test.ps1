@@ -13,6 +13,7 @@
     Scénarios à générer (par défaut : tous) :
       sandbox : kind=sandbox, modules react + dotnet + game ;
       python  : kind=app, modules react + python ;
+      dotnet  : kind=app, module dotnet seul (archi « .NET seul ») ;
       root    : kind=root, aucun module ;
       libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
@@ -24,8 +25,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('sandbox', 'python', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3')]
-    [string[]] $Scenario = @('sandbox', 'python', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3'),
+    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3')]
+    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3'),
     [switch] $Keep
 )
 
@@ -42,6 +43,7 @@ $env:HARNESS_SKIP_PLUGINS = '1'
 $scenarios = @{
     sandbox = @{ Kind = 'sandbox'; Modules = '["react", "dotnet", "game"]' }
     python  = @{ Kind = 'app';     Modules = '["react", "python"]' }
+    dotnet  = @{ Kind = 'app';     Modules = '["dotnet"]' }
     root    = @{ Kind = 'root';    Modules = '[]' }
     libs    = @{ Kind = 'libs';    Modules = '["react", "dotnet"]' }
     infra   = @{ Kind = 'infra';   Modules = '["infra"]' }
@@ -139,6 +141,12 @@ foreach ($name in $Scenario) {
 
     pwsh -NoProfile -File (Join-Path $dest '.harness' 'tools' 'doctor.ps1') -Deep -Offline
     if ($LASTEXITCODE -ne 0) { $failed++ }
+
+    # scripts/launch.ps1 est posé dans une app, un jeu, le bac à sable ou libs qui a un module
+    # lançable (react ou dotnet), et nulle part ailleurs.
+    $launchable = $k -in 'app', 'game', 'sandbox', 'libs' -and ($s.Modules -match '"(react|dotnet)"')
+    if ((Test-Path (Join-Path $dest 'scripts' 'launch.ps1')) -eq $launchable) { Write-Host "scripts/launch.ps1 $($launchable ? 'posé' : 'absent') : OK" }
+    else { Write-Host "scripts/launch.ps1 $($launchable ? 'manquant' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
 
     # Le workflow de publication n'existe que dans libs. Il appelle le workflow réutilisable du
     # harness, épinglé sur la version installée (main pour une version de développement), et

@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Lancement de l'API .NET** (#108) : le module `dotnet` déclare un bloc `launch` qui lance le projet `backend/src/*.Api` par `dotnet watch --non-interactive` ; il ne vise pas `dotnet/` de `libs`, qui n'a rien à lancer. `scripts/launch.ps1` est posé dès qu'un projet a le module `react` ou `dotnet`, donc aussi dans une app « .NET seul ». Une brique à la fois : le lancement groupé du front et du back reste à venir. Livrable de la phase 6, permis pendant le gel du harness.
+- Scénario `dotnet` (app « .NET seul ») dans la suite de test du harness, qui vérifie aussi, pour chaque scénario, que `scripts/launch.ps1` n'est posé que là où un module se lance.
+
 ## [0.6.3] - 2026-12-08
 
 La publication des paquets de `libs` réservée aux commits fusionnés : un tag posé hors de la branche par défaut ne publie plus rien. Exception au gel du harness pendant les phases 5 et 6.

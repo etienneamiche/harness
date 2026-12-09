@@ -1209,6 +1209,27 @@ Describe 'règles d''information' {
                 'Api/Program.cs' | Should -Match $check.files
             }
         }
+        It 'le module dotnet lance l''API de backend/, et seulement elle' -Skip:(-not $HasDotnet) {
+            $launch = (Get-Content (Join-Path $script:Root '.harness' 'modules' 'dotnet' 'module.json') -Raw | ConvertFrom-Json -AsHashtable).launch
+            $launch.name | Should -Be 'back'
+            $launch.roots | Should -Be @('backend')
+            $work = Join-Path ([IO.Path]::GetTempPath()) "harness-dotnet-launch-$([guid]::NewGuid())"
+            New-Item -ItemType Directory -Force $work | Out-Null
+            try {
+                # dotnet remplacé par une fonction qui affiche ses arguments : seule la résolution du projet est testée.
+                $command = 'function dotnet { Write-Output "dotnet $args" }; ' + $launch.command.Replace('{root}', 'backend')
+                New-Item -ItemType Directory -Force (Join-Path $work 'backend' 'src') | Out-Null
+                $out = pwsh -NoProfile -WorkingDirectory $work -Command $command 6>&1 | Out-String
+                $LASTEXITCODE | Should -Be 1
+                $out | Should -Match 'Aucun projet backend/src/\*\.Api'
+
+                New-Item -ItemType Directory -Force (Join-Path $work 'backend' 'src' 'Demo.Contracts'), (Join-Path $work 'backend' 'src' 'Demo.Api') | Out-Null
+                $out = pwsh -NoProfile -WorkingDirectory $work -Command $command | Out-String
+                $LASTEXITCODE | Should -Be 0
+                $out | Should -Match 'dotnet watch --non-interactive --project .*Demo\.Api'
+            }
+            finally { Remove-Item $work -Recurse -Force }
+        }
         It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
             try {
