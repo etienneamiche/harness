@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Publication d'une image sur GHCR** (#116) : le workflow réutilisable de publication de `libs` accepte un registre `ghcr` dans `release.json` (`path` sous `dotnet/` avec un `.csproj` et un `Dockerfile`, et `image`). Il vérifie et construit l'image sans droit d'écriture, puis la pousse en `ghcr.io/<propriétaire>/<image>:<version>` (et `latest` hors préversion) depuis un job qui porte seul `packages: write`, avec le `GITHUB_TOKEN`. Une version déjà publiée est refusée. Le `publish.yml` de `libs` accorde désormais `packages: write` au workflow réutilisable. Pour l'exécutable de migration commun, livrable de la phase 6, permis pendant le gel du harness.
+- Suite de test : l'étape de résolution du paquet est jouée par bash sur un dépôt jetable (registre `ghcr`, ses refus, et un paquet NuGet).
+
 ## [0.6.5] - 2026-12-09
 
 Les secrets de dev injectés au lancement : `scripts/launch.ps1` passe par `sops exec-env` quand l'app a un fichier de secrets de dev, et s'arrête si ce fichier existe sans `sops` installé. Livrable de la phase 6, permis pendant le gel du harness.

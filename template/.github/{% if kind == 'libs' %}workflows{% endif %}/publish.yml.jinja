@@ -3,8 +3,8 @@
 {%- set is_release = c.startswith('v') and parts | length == 3 and (parts | select('ne', '') | list | length == 3) and c[1:].replace('.', '').isdigit() -%}
 {%- set harness_ref = c if is_release else 'main' -%}
 # Publie un paquet de ce dépôt à chaque tag <paquet>-v<version>.
-# Fichier géré par le harness. La vérification, l'empaquetage et la publication npm vivent dans le workflow
-# réutilisable du harness, épinglé sur sa version. Le push NuGet reste ici : nuget.org n'accepte que des
+# Fichier géré par le harness. La vérification, l'empaquetage et la publication npm et GHCR vivent dans le
+# workflow réutilisable du harness, épinglé sur sa version. Le push NuGet reste ici : nuget.org n'accepte que des
 # jetons émis par un workflow de ce dépôt. Les registres font confiance à ce fichier : ne pas le renommer.
 name: publish
 
@@ -18,9 +18,11 @@ permissions: {}
 jobs:
   package:
     uses: etienneamiche/harness/.github/workflows/publish-libs.yml@{{ harness_ref }}
+    # Plafond du workflow réutilisable : chacun de ses jobs ne prend que le droit dont il a besoin.
     permissions:
       contents: read
       id-token: write
+      packages: write
 {% raw %}
   publish-nuget:
     name: NuGet, publication

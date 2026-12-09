@@ -117,6 +117,73 @@ function Test-DefaultBranchCheck([string] $Dir) {
     $errors
 }
 
+# L'étape « package » de publish-libs.yml, jouée par bash sur un dépôt jetable : release.json, manifestes et
+# Dockerfile ; vérifie le registre, l'image et la version rendus, et les refus du registre ghcr.
+function Test-PackageResolve([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'package.sh'
+    # Sans jq (bash de Git pour Windows), un remplaçant en Python couvre les seules formes du script :
+    # jq -r [--arg nom valeur] '.chemin[$nom].champ // empty' fichier.
+    $jqShim = @'
+command -v jq > /dev/null || jq() {
+  python - "$@" <<'PY'
+import json, re, sys
+args = sys.argv[1:]; names = {}; rest = []
+i = 0
+while i < len(args):
+    if args[i] == '-r': i += 1
+    elif args[i] == '--arg': names[args[i + 1]] = args[i + 2]; i += 3
+    else: rest.append(args[i]); i += 1
+expr, path = rest
+expr, _, default = expr.partition(' // ')
+value = json.load(open(path, encoding='utf-8'))
+for field, var in re.findall(r'\.(\w+)|\[\$(\w+)\]', expr):
+    value = value.get(field if field else names[var]) if isinstance(value, dict) else None
+print('' if value is None and default == 'empty' else ('null' if value is None else value))
+PY
+}
+'@
+    [IO.File]::WriteAllText($script, $jqShim.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'package'))
+    $bash = Get-Bash
+    $cases = @(
+        @{ Name = 'image ghcr'; Tag = 'migrator-v1.2.0'; Expect = @('registry=ghcr', 'image=ghcr.io/owner-x/marblestudio-migrator', 'version=1.2.0', 'path=dotnet/src/Migrator') }
+        @{ Name = 'image sans Dockerfile'; Tag = 'nodocker-v1.0.0'; Reason = 'Dockerfile absent' }
+        @{ Name = 'image au nom invalide'; Tag = 'badname-v1.0.0'; Reason = '« image » du paquet' }
+        @{ Name = 'image hors de dotnet/'; Tag = 'outside-v1.0.0'; Reason = 'une image vit sous dotnet/' }
+        @{ Name = 'image à la mauvaise version'; Tag = 'migrator-v9.9.9'; Reason = 'le manifeste du paquet déclare « 1.2.0 »' }
+        @{ Name = 'paquet NuGet inchangé'; Tag = 'hosting-v0.2.0'; Expect = @('registry=nuget', 'image=', 'version=0.2.0') }
+    )
+    $release = @{ packages = @{
+            migrator = @{ registry = 'ghcr'; path = 'dotnet/src/Migrator'; image = 'marblestudio-migrator' }
+            nodocker = @{ registry = 'ghcr'; path = 'dotnet/src/NoDocker'; image = 'nodocker' }
+            badname  = @{ registry = 'ghcr'; path = 'dotnet/src/Migrator'; image = 'Bad_Name' }
+            outside  = @{ registry = 'ghcr'; path = 'tools/x'; image = 'x' }
+            hosting  = @{ registry = 'nuget'; path = 'dotnet/src/Hosting' }
+        } } | ConvertTo-Json -Depth 5
+    Set-Content (Join-Path $Dir 'release.json') $release
+    foreach ($p in 'dotnet/src/Migrator', 'dotnet/src/NoDocker', 'dotnet/src/Hosting', 'tools/x') { New-Item -ItemType Directory -Force (Join-Path $Dir $p) | Out-Null }
+    Set-Content (Join-Path $Dir 'dotnet/src/Migrator/Migrator.csproj') '<Project><PropertyGroup><Version>1.2.0</Version></PropertyGroup></Project>'
+    Set-Content (Join-Path $Dir 'dotnet/src/Migrator/Dockerfile') 'FROM scratch'
+    Set-Content (Join-Path $Dir 'dotnet/src/NoDocker/NoDocker.csproj') '<Project><PropertyGroup><Version>1.0.0</Version></PropertyGroup></Project>'
+    Set-Content (Join-Path $Dir 'dotnet/src/Hosting/Hosting.csproj') '<Project><PropertyGroup><Version>0.2.0</Version></PropertyGroup></Project>'
+    $errors = 0
+    foreach ($c in $cases) {
+        $output = Join-Path $Dir 'output.txt'
+        Set-Content $output ''
+        $env:TAG = $c.Tag; $env:REF_TYPE = 'tag'; $env:OWNER = 'Owner-X'
+        $env:GITHUB_OUTPUT = $output.Replace('\', '/'); $env:GITHUB_STEP_SUMMARY = (Join-Path $Dir 'summary.txt').Replace('\', '/')
+        Push-Location $Dir
+        try { $out = & $bash $script.Replace('\', '/') 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { Pop-Location; Remove-Item Env:TAG, Env:REF_TYPE, Env:OWNER, Env:GITHUB_OUTPUT, Env:GITHUB_STEP_SUMMARY -ErrorAction SilentlyContinue }
+        $lines = @(Get-Content $output)
+        $ok = if ($c.Reason) { $code -ne 0 -and $out.Contains($c.Reason) }
+        else { $code -eq 0 -and -not @($c.Expect | Where-Object { $_ -notin $lines }) }
+        if ($ok) { Write-Host "résolution du paquet, $($c.Name) : OK" }
+        else { Write-Host "résolution du paquet, $($c.Name) : attendu $($c.Reason ? "un refus « $($c.Reason) »" : $c.Expect -join ', '), obtenu (code $code) $out $($lines -join ' ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
 foreach ($name in $Scenario) {
     $s = $scenarios[$name]
     $k = $s.Kind
@@ -155,10 +222,12 @@ foreach ($name in $Scenario) {
     if ($k -eq 'libs') {
         $content = (Test-Path $publish) ? (Get-Content $publish -Raw) : ''
         $ok = $content -match 'uses: etienneamiche/harness/\.github/workflows/publish-libs\.yml@(main|v\d+\.\d+\.\d+)\r?\n' -and
-            $content.Contains('user: ${{ vars.NUGET_USER }}') -and $content.Contains('path: ${{ runner.temp }}/nupkg') -and $content.Contains('id-token: write')
+            $content.Contains('user: ${{ vars.NUGET_USER }}') -and $content.Contains('path: ${{ runner.temp }}/nupkg') -and $content.Contains('id-token: write') -and
+            $content.Contains('packages: write')
         if ($ok) { Write-Host 'workflow de publication : OK' }
         else { Write-Host 'workflow de publication absent ou mal rendu' -ForegroundColor Red; $failed++ }
         if (Test-DefaultBranchCheck (Join-Path $work 'default-branch-check')) { $failed++ }
+        if (Test-PackageResolve (Join-Path $work 'package-resolve')) { $failed++ }
     }
     elseif (Test-Path (Join-Path $dest '.github' 'workflows')) {
         Write-Host "workflow posé hors de libs (kind=$k)" -ForegroundColor Red; $failed++
