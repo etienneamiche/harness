@@ -23,7 +23,7 @@
   "launch": {
     "name": "back",
     "roots": ["backend"],
-    "command": "$api = Get-ChildItem {root}/src -Directory -Filter *.Api -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $api) { Write-Host 'Aucun projet {root}/src/*.Api à lancer.' -ForegroundColor Red; exit 1 }; dotnet watch --non-interactive --project $api.FullName"
+    "command": "$api = @(Get-ChildItem {root}/src -Directory -Filter *.Api -ErrorAction SilentlyContinue); if ($api.Count -ne 1) { Write-Host \"Un seul projet {root}/src/*.Api attendu, trouvé : $($api.Count) $($api.Name -join ', ')\" -ForegroundColor Red; exit 1 }; Write-Host \"back : projet $($api[0].Name)\"; dotnet watch --non-interactive --project $api[0].FullName"
   },
   "structural": [
     "^backend/(global\\.json|Directory\\.Build\\.props|Directory\\.Packages\\.props)$",

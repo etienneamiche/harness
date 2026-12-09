@@ -1221,14 +1221,65 @@ Describe 'règles d''information' {
                 New-Item -ItemType Directory -Force (Join-Path $work 'backend' 'src') | Out-Null
                 $out = pwsh -NoProfile -WorkingDirectory $work -Command $command 6>&1 | Out-String
                 $LASTEXITCODE | Should -Be 1
-                $out | Should -Match 'Aucun projet backend/src/\*\.Api'
+                $out | Should -Match 'Un seul projet backend/src/\*\.Api attendu, trouvé : 0'
 
                 New-Item -ItemType Directory -Force (Join-Path $work 'backend' 'src' 'Demo.Contracts'), (Join-Path $work 'backend' 'src' 'Demo.Api') | Out-Null
-                $out = pwsh -NoProfile -WorkingDirectory $work -Command $command | Out-String
+                $out = pwsh -NoProfile -WorkingDirectory $work -Command $command 6>&1 | Out-String
                 $LASTEXITCODE | Should -Be 0
+                $out | Should -Match 'back : projet Demo\.Api'
                 $out | Should -Match 'dotnet watch --non-interactive --project .*Demo\.Api'
+
+                New-Item -ItemType Directory -Force (Join-Path $work 'backend' 'src' 'Other.Api') | Out-Null
+                $out = pwsh -NoProfile -WorkingDirectory $work -Command $command 6>&1 | Out-String
+                $LASTEXITCODE | Should -Be 1
+                $out | Should -Match 'trouvé : 2 '
+                $out | Should -Not -Match 'dotnet watch'
             }
             finally { Remove-Item $work -Recurse -Force }
+        }
+        It 'launch.ps1 choisit les briques des vrais modules selon les dossiers présents' -Skip:(-not ($HasLaunch -and $HasDotnet)) {
+            # Les vrais manifestes du projet, et non le module factice : backend/ seul donne l'API,
+            # node/ et dotnet/ (libs) gardent le seul front, frontend/ et backend/ ensemble sont refusés.
+            function New-RealCopy([string[]] $Folders) {
+                $copy = Join-Path ([IO.Path]::GetTempPath()) "harness-launch-$([guid]::NewGuid())"
+                New-Item -ItemType Directory -Force (Join-Path $copy 'scripts') | Out-Null
+                Copy-Item (Join-Path $script:Root '.harness') $copy -Recurse
+                Copy-Item (Join-Path $script:Root 'scripts' 'launch.ps1') (Join-Path $copy 'scripts')
+                foreach ($folder in $Folders) { New-Item -ItemType Directory -Force (Join-Path $copy $folder) | Out-Null }
+                $copy
+            }
+            function Invoke-DryLaunch([string] $Copy) {
+                $out = pwsh -NoProfile -File (Join-Path $Copy 'scripts' 'launch.ps1') -DryRun *>&1 | Out-String
+                [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE }
+            }
+
+            $copy = New-RealCopy 'backend'
+            try {
+                $r = Invoke-DryLaunch $copy
+                $r.Code | Should -Be 0
+                $r.Out | Should -Match '(?m)^back : '
+                $r.Out | Should -Not -Match '(?m)^front : '
+            }
+            finally { Remove-Item $copy -Recurse -Force }
+
+            if ($HasReact) {
+                $copy = New-RealCopy 'node', 'dotnet'
+                try {
+                    $r = Invoke-DryLaunch $copy
+                    $r.Code | Should -Be 0
+                    $r.Out | Should -Match '(?m)^front : pnpm --dir node dev'
+                    $r.Out | Should -Not -Match '(?m)^back : '
+                }
+                finally { Remove-Item $copy -Recurse -Force }
+
+                $copy = New-RealCopy 'frontend', 'backend'
+                try {
+                    $r = Invoke-DryLaunch $copy
+                    $r.Code | Should -Be 1
+                    $r.Out | Should -Match 'Plusieurs briques à lancer \(front, back\)|Plusieurs briques à lancer \(back, front\)'
+                }
+                finally { Remove-Item $copy -Recurse -Force }
+            }
         }
         It 'launch.ps1 lance la brique du premier dossier présent, après son installation' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
