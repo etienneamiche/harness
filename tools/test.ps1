@@ -187,7 +187,7 @@ PY
 }
 
 # L'étape « push » de publish-libs.yml, jouée par bash avec un docker simulé : FAKE_MANIFEST dit ce que
-# répond « docker manifest inspect » (exists, unknown ou error). Vérifie les push, latest et la déconnexion.
+# répond « docker manifest inspect » (exists, unknown, absent ou error). Vérifie les push, latest et la déconnexion.
 function Test-ImagePush([string] $Dir) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
     $script = Join-Path $Dir 'push.sh'
@@ -199,6 +199,7 @@ docker() {
       case "$FAKE_MANIFEST" in
         exists) echo '{"schemaVersion":2}' ;;
         unknown) echo "manifest unknown" >&2; return 1 ;;
+        absent) echo "no such manifest: $3" >&2; return 1 ;;
         *) echo "unauthorized: authentication required" >&2; return 1 ;;
       esac ;;
     "load "*|"login "*) cat > /dev/null ;;
@@ -212,6 +213,7 @@ docker() {
     & $bash -c "echo image | gzip > '$archive'"
     $cases = @(
         @{ Name = 'version nouvelle'; Version = '1.2.0'; Manifest = 'unknown'; Push = @('docker push ghcr.io/o/img:1.2.0', 'docker push ghcr.io/o/img:latest') }
+        @{ Name = 'version absente (message du client)'; Version = '1.2.1'; Manifest = 'absent'; Push = @('docker push ghcr.io/o/img:1.2.1', 'docker push ghcr.io/o/img:latest') }
         @{ Name = 'préversion nouvelle'; Version = '1.3.0-rc.1'; Manifest = 'unknown'; Push = @('docker push ghcr.io/o/img:1.3.0-rc.1'); NoLatest = $true }
         @{ Name = 'version déjà publiée'; Version = '1.2.0'; Manifest = 'exists'; Reason = 'existe déjà sur GHCR' }
         @{ Name = 'réponse de GHCR inattendue'; Version = '1.2.0'; Manifest = 'error'; Reason = 'n''a pas pu dire' }
