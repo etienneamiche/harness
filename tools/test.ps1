@@ -150,6 +150,7 @@ PY
         @{ Name = 'image sans Dockerfile'; Tag = 'nodocker-v1.0.0'; Reason = 'Dockerfile absent' }
         @{ Name = 'image au nom invalide'; Tag = 'badname-v1.0.0'; Reason = '« image » du paquet' }
         @{ Name = 'image hors de dotnet/'; Tag = 'outside-v1.0.0'; Reason = 'une image vit sous dotnet/' }
+        @{ Name = 'chemin qui remonte par ..'; Tag = 'escape-v1.0.0'; Reason = 'pas de segment ..' }
         @{ Name = 'image à la mauvaise version'; Tag = 'migrator-v9.9.9'; Reason = 'le manifeste du paquet déclare « 1.2.0 »' }
         @{ Name = 'paquet NuGet inchangé'; Tag = 'hosting-v0.2.0'; Expect = @('registry=nuget', 'image=', 'version=0.2.0') }
     )
@@ -158,6 +159,7 @@ PY
             nodocker = @{ registry = 'ghcr'; path = 'dotnet/src/NoDocker'; image = 'nodocker' }
             badname  = @{ registry = 'ghcr'; path = 'dotnet/src/Migrator'; image = 'Bad_Name' }
             outside  = @{ registry = 'ghcr'; path = 'tools/x'; image = 'x' }
+            escape   = @{ registry = 'ghcr'; path = 'dotnet/../dotnet/src/Migrator'; image = 'x' }
             hosting  = @{ registry = 'nuget'; path = 'dotnet/src/Hosting' }
         } } | ConvertTo-Json -Depth 5
     Set-Content (Join-Path $Dir 'release.json') $release
@@ -180,6 +182,56 @@ PY
         else { $code -eq 0 -and -not @($c.Expect | Where-Object { $_ -notin $lines }) }
         if ($ok) { Write-Host "résolution du paquet, $($c.Name) : OK" }
         else { Write-Host "résolution du paquet, $($c.Name) : attendu $($c.Reason ? "un refus « $($c.Reason) »" : $c.Expect -join ', '), obtenu (code $code) $out $($lines -join ' ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
+# L'étape « push » de publish-libs.yml, jouée par bash avec un docker simulé : FAKE_MANIFEST dit ce que
+# répond « docker manifest inspect » (exists, unknown ou error). Vérifie les push, latest et la déconnexion.
+function Test-ImagePush([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'push.sh'
+    $fakeDocker = @'
+docker() {
+  echo "docker $*" >> "$DOCKER_LOG"
+  case "$1 ${2:-}" in
+    "manifest inspect")
+      case "$FAKE_MANIFEST" in
+        exists) echo '{"schemaVersion":2}' ;;
+        unknown) echo "manifest unknown" >&2; return 1 ;;
+        *) echo "unauthorized: authentication required" >&2; return 1 ;;
+      esac ;;
+    "load "*|"login "*) cat > /dev/null ;;
+  esac
+  return 0
+}
+'@
+    [IO.File]::WriteAllText($script, $fakeDocker.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'push'))
+    $bash = Get-Bash
+    $archive = (Join-Path $Dir 'image.tar.gz').Replace('\', '/')
+    & $bash -c "echo image | gzip > '$archive'"
+    $cases = @(
+        @{ Name = 'version nouvelle'; Version = '1.2.0'; Manifest = 'unknown'; Push = @('docker push ghcr.io/o/img:1.2.0', 'docker push ghcr.io/o/img:latest') }
+        @{ Name = 'préversion nouvelle'; Version = '1.3.0-rc.1'; Manifest = 'unknown'; Push = @('docker push ghcr.io/o/img:1.3.0-rc.1'); NoLatest = $true }
+        @{ Name = 'version déjà publiée'; Version = '1.2.0'; Manifest = 'exists'; Reason = 'existe déjà sur GHCR' }
+        @{ Name = 'réponse de GHCR inattendue'; Version = '1.2.0'; Manifest = 'error'; Reason = 'n''a pas pu dire' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'docker.log'
+        Set-Content $log ''
+        $env:IMAGE = 'ghcr.io/o/img'; $env:VERSION = $c.Version; $env:ACTOR = 'bot'; $env:GITHUB_TOKEN = 'jeton-de-test'
+        $env:ARCHIVE = $archive; $env:FAKE_MANIFEST = $c.Manifest; $env:DOCKER_LOG = $log.Replace('\', '/')
+        $env:GITHUB_STEP_SUMMARY = (Join-Path $Dir 'summary.txt').Replace('\', '/')
+        try { $out = & $bash $script.Replace('\', '/') 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { Remove-Item Env:IMAGE, Env:VERSION, Env:ACTOR, Env:GITHUB_TOKEN, Env:ARCHIVE, Env:FAKE_MANIFEST, Env:DOCKER_LOG, Env:GITHUB_STEP_SUMMARY -ErrorAction SilentlyContinue }
+        $calls = @(Get-Content $log | Where-Object { $_ })
+        $pushes = @($calls | Where-Object { $_ -like 'docker push *' })
+        $loggedOut = $calls[-1] -eq 'docker logout ghcr.io'
+        $ok = if ($c.Reason) { $code -ne 0 -and $out.Contains($c.Reason) -and -not $pushes -and $loggedOut }
+        else { $code -eq 0 -and (($pushes -join '|') -eq ($c.Push -join '|')) -and $loggedOut }
+        if ($ok) { Write-Host "push de l'image, $($c.Name) : OK" }
+        else { Write-Host "push de l'image, $($c.Name) : obtenu (code $code) $out / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }
     $errors
 }
@@ -228,6 +280,7 @@ foreach ($name in $Scenario) {
         else { Write-Host 'workflow de publication absent ou mal rendu' -ForegroundColor Red; $failed++ }
         if (Test-DefaultBranchCheck (Join-Path $work 'default-branch-check')) { $failed++ }
         if (Test-PackageResolve (Join-Path $work 'package-resolve')) { $failed++ }
+        if (Test-ImagePush (Join-Path $work 'image-push')) { $failed++ }
     }
     elseif (Test-Path (Join-Path $dest '.github' 'workflows')) {
         Write-Host "workflow posé hors de libs (kind=$k)" -ForegroundColor Red; $failed++

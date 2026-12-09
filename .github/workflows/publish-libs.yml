@@ -71,6 +71,7 @@ jobs:
           registry=$(jq -r --arg id "$id" '.packages[$id].registry // empty' release.json)
           path=$(jq -r --arg id "$id" '.packages[$id].path // empty' release.json)
           [[ -n "$registry" && -n "$path" ]] || fail "paquet « $id » absent de release.json"
+          [[ "/$path/" != */../* ]] || fail "chemin « $path » du paquet « $id » : pas de segment .."
           [[ -d "$path" ]] || fail "dossier « $path » du paquet « $id » introuvable"
           node_version=''
           image=''
@@ -255,6 +256,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$OUTPUT"
+          # Les sorties du build de vérification ne doivent pas entrer dans le contexte de l'image.
+          find . -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
           docker build --file "../$PACKAGE_PATH/Dockerfile" --tag "$IMAGE:$VERSION" \
             --label "org.opencontainers.image.source=$SOURCE" \
             --label "org.opencontainers.image.version=$VERSION" \
@@ -279,7 +282,8 @@ jobs:
         with:
           name: container-image
           path: ${{ runner.temp }}/image
-      - name: Pousser l'image
+      - id: push
+        name: Pousser l'image
         env:
           IMAGE: ${{ needs.resolve.outputs.image }}
           VERSION: ${{ needs.resolve.outputs.version }}
@@ -292,15 +296,20 @@ jobs:
           gunzip -c "$ARCHIVE" | docker load
           docker image inspect "$IMAGE:$VERSION" > /dev/null || fail "l'archive ne contient pas $IMAGE:$VERSION"
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          trap 'docker logout ghcr.io > /dev/null' EXIT
           # Une version publiée ne se remplace jamais : une correction prend une nouvelle version.
-          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+          # Seule une réponse « manifeste inconnu » autorise le push ; toute autre erreur l'arrête.
+          if inspect=$(docker manifest inspect "$IMAGE:$VERSION" 2>&1); then
             fail "$IMAGE:$VERSION existe déjà sur GHCR : monter la version du paquet"
           fi
+          case "$inspect" in
+            *"manifest unknown"*|*"no such manifest"*) ;;
+            *) fail "GHCR n'a pas pu dire si $IMAGE:$VERSION existe : $inspect" ;;
+          esac
           docker push "$IMAGE:$VERSION"
           # Une préversion ne prend jamais l'étiquette latest.
           if [[ "$VERSION" != *-* ]]; then
             docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
             docker push "$IMAGE:latest"
           fi
-          docker logout ghcr.io
           echo "Image $IMAGE:$VERSION publiée" >> "$GITHUB_STEP_SUMMARY"
