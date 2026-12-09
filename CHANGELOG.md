@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Lancement de l'API .NET** (#108) : le module `dotnet` déclare un bloc `launch` qui lance l'unique projet `backend/src/*.Api` par `dotnet watch --non-interactive`, et refuse s'il n'y en a aucun ou plusieurs ; il ne vise pas `dotnet/` de `libs`, qui n'a rien à lancer. `scripts/launch.ps1` est posé dans une app, un jeu, le bac à sable ou `libs` qui a le module `react` ou `dotnet`, donc aussi dans une app « .NET seul ». Livrable de la phase 6, permis pendant le gel du harness.
+- Scénario `dotnet` (app « .NET seul ») dans la suite de test du harness, qui vérifie aussi, pour chaque scénario, que `scripts/launch.ps1` n'est posé que là où un module se lance.
+
+### Modifié
+- **Un projet qui a `frontend/` et `backend/` ne se lance plus** (#108) : un jeu, le bac à sable ou une app React et .NET lançait son front ; `scripts/launch.ps1` y trouve désormais deux briques et refuse, jusqu'au lancement groupé du front et du back, prévu plus tard dans la phase 6. **À la mise à jour** d'un tel projet : lancer le front à la main (`pnpm --dir frontend dev`) en attendant.
+
 ## [0.6.3] - 2026-12-08
 
 La publication des paquets de `libs` réservée aux commits fusionnés : un tag posé hors de la branche par défaut ne publie plus rien. Exception au gel du harness pendant les phases 5 et 6.
