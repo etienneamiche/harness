@@ -72,18 +72,21 @@ Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`.
   ```json
   { "packages": {
       "ui":      { "registry": "npm",   "path": "node/ui" },
-      "hosting": { "registry": "nuget", "path": "dotnet/src/MarbleStudio.Hosting" } } }
+      "hosting": { "registry": "nuget", "path": "dotnet/src/MarbleStudio.Hosting" },
+      "migrator": { "registry": "ghcr", "path": "dotnet/src/MarbleStudio.Migrator", "image": "marblestudio-migrator" } } }
   ```
 
   Le workflow refuse un tag absent du fichier, dont la version diffère de celle du manifeste (`package.json`, `<Version>` du `.csproj`), ou posé sur un commit absent de la branche par défaut : seul un commit fusionné se publie.
 - **Vérifier, puis publier, dans des jobs distincts.** La vérification et l'empaquetage exécutent le code des dépendances : ils tournent sans droit OIDC et déposent l'archive en artefact. Seuls les jobs de publication, qui n'exécutent aucun code du dépôt, portent `id-token: write`.
 - **npm** : lint, types, tests et build de `node/`, `pnpm pack` (protocoles `workspace:` et `catalog:` réécrits), puis `npm stage publish` de l'archive (provenance), dans le workflow réutilisable. La version attend l'approbation du mainteneur sur npmjs.com, avec sa 2FA.
 - **nuget.org** : format, build et tests de `dotnet/` et `dotnet pack` dans le workflow réutilisable ; `NuGet/login` et `dotnet nuget push` dans `publish.yml` du dépôt, car nuget.org n'accepte que des jetons émis par un workflow du dépôt déclaré dans sa règle.
-- **Aucun jeton stocké** : les deux registres font confiance à `publish.yml` par *trusted publishing* (OIDC). Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
+- **GHCR** (registre `ghcr`, une image) : le dossier du paquet, sous `dotnet/`, a un seul `.csproj`, dont la `<Version>` est celle du tag, et un `Dockerfile`, construit depuis `dotnet/`. Format, build et tests de `dotnet/`, puis `docker build` et l'archive de l'image, sans droit d'écriture. Le job de publication, seul à porter `packages: write`, charge l'archive et pousse `ghcr.io/<propriétaire>/<image>:<version>`, plus `latest` hors préversion, avec le `GITHUB_TOKEN` du dépôt. Une version déjà publiée est refusée : si le push de `latest` échoue après celui de la version, `latest` reste en retard jusqu'à la version suivante. Le workflow retire les `bin/` et `obj/` du build de vérification avant `docker build` ; le Dockerfile copie ses sources et les restaure lui-même, et un `.dockerignore` (`dotnet/.dockerignore`) garde le contexte propre en local.
+- **Aucun jeton stocké** : npm et nuget.org font confiance à `publish.yml` par *trusted publishing* (OIDC), et GHCR au `GITHUB_TOKEN` du workflow. Le nom du compte nuget.org, qui n'est pas un secret, est la variable de dépôt `NUGET_USER`.
 
 **À faire sur les registres, par le mainteneur** :
 - npm n'accepte un éditeur de confiance que pour un paquet qui existe : la première version se publie à la main. Ensuite, déclarer le dépôt, le workflow `publish.yml` et l'action « stage publish », puis publier une version par la CI dans les deux jours : sinon la configuration expire.
 - nuget.org : une règle de *trusted publishing* sur le dépôt `libs` et le workflow `publish.yml`, active pour 7 jours jusqu'à la première publication.
+- GHCR : une image poussée la première fois est privée. La rendre publique dans les réglages du paquet, sur GitHub, pour qu'elle se tire sans jeton.
 
 ## Subagents
 
