@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **`scripts/db.ps1`** (#120), dans une app, un jeu ou le bac à sable qui a le module `dotnet` : il tient le Postgres local que déclare `backend/compose.yaml`, posé par l'option postgres de `template-dotnet` (service `db`, Postgres sur `127.0.0.1` sans mot de passe, et service `migrator`, l'image du migrateur commun de `libs`, qui peut être rangé sous un profil). `up` démarre Postgres et attend qu'il soit prêt ; `migrate` applique les migrations, la base étant créée si elle manque ; `scaffold` régénère le code EF dans `backend/src/*.Data/Generated/` par l'outil local `dotnet-ef`, sans le journal du migrateur ; `update` enchaîne les deux ; `reset` supprime la base puis la migre. `-Database` vise une autre base que celle du compose, celle des tests par exemple. Livrable de la phase 6, permis pendant le gel du harness.
+- **Base locale au lancement** (#120) : quand `backend/compose.yaml` existe, `scripts/launch.ps1` lance `db.ps1 migrate` avant l'app, et s'arrête si la migration échoue.
+- Suite de test : `scripts/db.ps1` et le passage de `launch.ps1` par lui, joués dans un projet généré avec un docker et un dotnet simulés ; `db.ps1` n'est posé que là où il sert.
+
+### Modifié
+- **Conventions du module `dotnet`, section Données** (#120) : le code EF généré vit dans `MyApp.Data/Generated/`, et les migrations passent par le migrateur commun (image GHCR, version figée dans `backend/compose.yaml`) au lieu d'un exécutable `MyApp.Migrations` propre à l'app. L'agent `db-ops` passe par `scripts/db.ps1 update`. `backend/compose.yaml` devient un fichier structurel à la place de `*.Migrations/`. Le reste de l'architecture suit l'ADR 0001 de `services` à l'étape 8 de la phase 6.
+
 ## [0.6.6] - 2026-12-10
 
 La publication d'une image sur GHCR depuis `libs`, pour l'exécutable de migration commun de l'option postgres ; la publication refuse désormais un chemin de paquet qui contient `..`, pour tous les registres. Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** de `libs` : `publish.yml` accorde `packages: write` au workflow réutilisable.

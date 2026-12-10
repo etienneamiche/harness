@@ -238,6 +238,67 @@ docker() {
     $errors
 }
 
+# scripts/db.ps1 et le passage de launch.ps1 par lui, joués dans un projet généré avec un docker et un
+# dotnet simulés (scripts PowerShell placés en tête du PATH) : FAKE_TABLES liste les tables que psql
+# renvoie. Vérifie les commandes passées, et les refus.
+function Test-DbScript([string] $Project, [string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $fake = @'
+$line = "$(Split-Path $PSCommandPath -LeafBase) $($args -join ' ')"
+Add-Content -LiteralPath $env:FAKE_LOG $line
+# Comme docker compose : sans tous les profils, la config omet le migrateur (profil tools).
+if ($line -match ' config --format json' -and $line -notmatch ' --profile \* ') { '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}}}}' }
+elseif ($line -match ' config --format json') { '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}},"migrator":{}}}' }
+elseif ($line -match ' port db 5432') { '127.0.0.1:55432' }
+elseif ($line -match 'SELECT' -and $env:FAKE_TABLES) { $env:FAKE_TABLES -split ',' }
+exit 0
+'@
+    foreach ($tool in 'docker', 'dotnet') { Set-Content -LiteralPath (Join-Path $Dir "$tool.ps1") $fake }
+    $db = Join-Path $Project 'scripts' 'db.ps1'
+    $launch = Join-Path $Project 'scripts' 'launch.ps1'
+    $compose = Join-Path $Project 'backend' 'compose.yaml'
+    $migrate = 'run --rm --no-deps --env MIGRATOR_CONNECTION_STRING=Host=db;Port=5432;Username=postgres;Database={0} --env MIGRATOR_ENSURE_DATABASE=true migrator'
+    $cases = @(
+        @{ Name = 'sans compose.yaml'; Script = $db; Args = @('up'); NoCompose = $true; Reason = 'backend/compose.yaml introuvable' }
+        @{ Name = 'up'; Script = $db; Args = @('up'); Calls = @('up --detach --wait db'); Absent = @(' run ') }
+        @{ Name = 'migrate'; Script = $db; Args = @('migrate'); Calls = @('up --detach --wait db', ($migrate -f 'testapp')) }
+        @{ Name = 'nom de base invalide'; Script = $db; Args = @('migrate', '-Database', 'Test-App'); Reason = 'Nom de base invalide' }
+        @{ Name = 'base réservée'; Script = $db; Args = @('reset', '-Database', 'postgres'); Reason = 'réservée à Postgres' }
+        @{ Name = 'reset de la base des tests'; Script = $db; Args = @('reset', '-Database', 'testapp_test')
+            Calls = @('DROP DATABASE IF EXISTS testapp_test WITH (FORCE)', ($migrate -f 'testapp_test')) }
+        @{ Name = 'scaffold'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice,billing.customer'
+            Calls = @('dotnet tool restore', 'dotnet restore ','dotnet ef dbcontext scaffold Host=127.0.0.1;Port=55432;Username=postgres;Database=testapp Npgsql.EntityFrameworkCore.PostgreSQL',
+                '--context TestDbContext --force --no-onconfiguring --table public.invoice --table billing.customer')
+            Absent = @(' run ') }
+        @{ Name = 'scaffold sans table'; Script = $db; Args = @('scaffold'); Out = 'rien à générer'; Absent = @('dotnet ef') }
+        @{ Name = 'update'; Script = $db; Args = @('update'); Tables = 'public.invoice'; Calls = @(($migrate -f 'testapp'), 'dotnet ef dbcontext scaffold') }
+        @{ Name = 'launch avec compose.yaml'; Script = $launch; Args = @('-DryRun'); Out = 'base : scripts/db.ps1 migrate' }
+        @{ Name = 'launch sans compose.yaml'; Script = $launch; Args = @('-DryRun'); NoCompose = $true; NotOut = 'db.ps1' }
+    )
+    New-Item -ItemType Directory -Force (Join-Path $Project 'backend' 'src' 'Test.Data'), (Join-Path $Project 'backend' 'src' 'Test.Api') | Out-Null
+    $path = $env:Path
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'calls.log'
+        Set-Content -LiteralPath $log ''
+        if ($c.NoCompose) { Remove-Item -LiteralPath $compose -ErrorAction SilentlyContinue } else { Set-Content -LiteralPath $compose 'name: testapp' }
+        $env:Path = "$Dir$([IO.Path]::PathSeparator)$path"; $env:FAKE_LOG = $log; $env:FAKE_TABLES = $c.Tables
+        try { $out = pwsh -NoProfile -File $c.Script @($c.Args) 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { $env:Path = $path; Remove-Item Env:FAKE_LOG, Env:FAKE_TABLES -ErrorAction SilentlyContinue }
+        $calls = (Get-Content -LiteralPath $log) -join "`n"
+        $ok = if ($c.Reason) { $code -ne 0 -and $out.Contains($c.Reason) -and -not ($calls -match 'compose --file .* (up|run|exec) ') }
+        else {
+            $code -eq 0 -and -not @($c.Calls | Where-Object { -not $calls.Contains($_) }) -and -not @($c.Absent | Where-Object { $calls.Contains($_) }) -and
+            (-not $c.Out -or $out.Contains($c.Out)) -and (-not $c.NotOut -or -not $out.Contains($c.NotOut))
+        }
+        if ($ok) { Write-Host "db.ps1, $($c.Name) : OK" }
+        else { Write-Host "db.ps1, $($c.Name) : obtenu (code $code) $out / appels : $calls" -ForegroundColor Red; $errors++ }
+    }
+    Remove-Item -LiteralPath $compose -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $Project 'backend') -Recurse -Force
+    $errors
+}
+
 foreach ($name in $Scenario) {
     $s = $scenarios[$name]
     $k = $s.Kind
@@ -268,6 +329,12 @@ foreach ($name in $Scenario) {
     $launchable = $k -in 'app', 'game', 'sandbox', 'libs' -and ($s.Modules -match '"(react|dotnet)"')
     if ((Test-Path (Join-Path $dest 'scripts' 'launch.ps1')) -eq $launchable) { Write-Host "scripts/launch.ps1 $($launchable ? 'posé' : 'absent') : OK" }
     else { Write-Host "scripts/launch.ps1 $($launchable ? 'manquant' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
+
+    # scripts/db.ps1 : seulement dans une app, un jeu ou le bac à sable qui a le module dotnet.
+    $hasDb = $k -in 'app', 'game', 'sandbox' -and ($s.Modules -match '"dotnet"')
+    if ((Test-Path (Join-Path $dest 'scripts' 'db.ps1')) -eq $hasDb) { Write-Host "scripts/db.ps1 $($hasDb ? 'posé' : 'absent') : OK" }
+    else { Write-Host "scripts/db.ps1 $($hasDb ? 'manquant' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
+    if ($name -eq 'dotnet' -and (Test-DbScript $dest (Join-Path $work 'db-script'))) { $failed++ }
 
     # Le workflow de publication n'existe que dans libs. Il appelle le workflow réutilisable du
     # harness, épinglé sur la version installée (main pour une version de développement), et

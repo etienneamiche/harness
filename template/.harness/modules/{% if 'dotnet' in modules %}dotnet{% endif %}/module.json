@@ -28,7 +28,7 @@
   "structural": [
     "^backend/(global\\.json|Directory\\.Build\\.props|Directory\\.Packages\\.props)$",
     "^backend/src/[^/]+\\.Api/Program\\.cs$",
-    "^backend/src/[^/]+\\.Migrations/",
+    "^backend/compose\\.yaml$",
     "^scripts/db\\.ps1$"
   ]
 }

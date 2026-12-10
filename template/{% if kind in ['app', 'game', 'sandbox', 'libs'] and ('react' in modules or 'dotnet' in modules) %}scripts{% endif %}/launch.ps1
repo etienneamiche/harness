@@ -20,6 +20,9 @@
   homelab étant le dossier voisin du projet et project_name celui de .copier-answers.harness.yml.
   Sans ce fichier, l'app se lance sans secret. L'installation ne reçoit jamais les secrets.
 
+  Base locale : si backend/compose.yaml existe, `scripts/db.ps1 migrate` démarre Postgres et
+  applique les migrations avant le lancement. Ni la base ni le migrateur ne reçoivent les secrets.
+
 .PARAMETER SecretsFile
   Fichier SOPS des secrets de dev, à la place du fichier par défaut. Il doit exister.
 
@@ -92,6 +95,20 @@ if ($secrets) {
         Stop-Launch "Secrets de dev présents ($secrets), mais sops est introuvable : il s'installe avec le profil admin de setup-workstation.ps1."
     }
     Write-Host "secrets de dev : $secrets (sops exec-env)" -ForegroundColor Cyan
+}
+
+# Base locale : si l'app en a une (backend/compose.yaml), Postgres démarre et les migrations
+# passent avant le lancement, par scripts/db.ps1.
+if (Test-Path -LiteralPath (Join-Path $project 'backend' 'compose.yaml') -PathType Leaf) {
+    $db = Join-Path $project 'scripts' 'db.ps1'
+    if (-not (Test-Path -LiteralPath $db -PathType Leaf)) {
+        Stop-Launch "backend/compose.yaml existe, mais scripts/db.ps1 manque : il est posé par le harness avec le module dotnet."
+    }
+    Write-Host 'base : scripts/db.ps1 migrate' -ForegroundColor Cyan
+    if (-not $DryRun) {
+        pwsh -NoProfile -File $db migrate
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
 }
 
 Push-Location $project
