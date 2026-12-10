@@ -61,10 +61,20 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 # Les options longues seulement (--file, --env…) : une option courte serait prise pour un paramètre
 # PowerShell si docker était un script. Tous les profils sont actifs : le migrateur peut en avoir un,
 # pour ne pas démarrer avec un `docker compose up` sans service nommé.
+# Invoke-Compose rend la sortie (config, port, requêtes) ; Show-Compose l'affiche au fil de l'eau
+# (démarrage, migrations), pour que le message d'une migration en échec reste visible.
 function Invoke-Compose {
     $output = docker compose --file $compose --profile '*' @args
-    if ($LASTEXITCODE -ne 0) { Stop-Db "docker compose $($args[0]) a échoué (code $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) {
+        $output | Out-Host
+        Stop-Db "docker compose $($args[0]) a échoué (code $LASTEXITCODE)."
+    }
     $output
+}
+
+function Show-Compose {
+    docker compose --file $compose --profile '*' @args | Out-Host
+    if ($LASTEXITCODE -ne 0) { Stop-Db "docker compose $($args[0]) a échoué (code $LASTEXITCODE)." }
 }
 
 $config = (Invoke-Compose config --format json) -join "`n" | ConvertFrom-Json -AsHashtable
@@ -74,23 +84,23 @@ if (-not $config.services -or -not $config.services.ContainsKey('db')) {
 
 $name = if ($Database) { $Database } else { $config.services.db.environment.POSTGRES_DB }
 if (-not $name) { Stop-Db 'Aucune base visée : ni -Database, ni POSTGRES_DB dans le service db de backend/compose.yaml.' }
-if ($name -cnotmatch '^[a-z][a-z0-9_]{0,62}$') {
+if ($name -cnotmatch '\A[a-z][a-z0-9_]{0,62}\z') {
     Stop-Db "Nom de base invalide : « $name » (minuscules, chiffres et _, en commençant par une lettre)."
 }
 if ($name -in 'postgres', 'template0', 'template1') { Stop-Db "La base « $name » est réservée à Postgres." }
 
 function Start-Db {
     Write-Host 'base : démarrage de Postgres' -ForegroundColor Cyan
-    Invoke-Compose up --detach --wait db | Out-Host
+    Show-Compose up --detach --wait db
 }
 
 function Invoke-Migrate {
     if (-not $config.services.ContainsKey('migrator')) { Stop-Db 'backend/compose.yaml ne déclare pas de service migrator.' }
     Write-Host "base : migrations de $name" -ForegroundColor Cyan
     # Le migrateur rejoint le réseau du compose : il joint Postgres par le nom du service.
-    Invoke-Compose run --rm --no-deps `
+    Show-Compose run --rm --no-deps `
         --env "MIGRATOR_CONNECTION_STRING=Host=db;Port=5432;Username=postgres;Database=$name" `
-        --env 'MIGRATOR_ENSURE_DATABASE=true' migrator | Out-Host
+        --env 'MIGRATOR_ENSURE_DATABASE=true' migrator
 }
 
 # Requête SQL sur la base de maintenance (ou une autre), par psql dans le conteneur : lignes brutes.
@@ -145,7 +155,8 @@ switch ($Command) {
     'update' { Invoke-Migrate; Invoke-Scaffold }
     'reset' {
         Write-Host "base : suppression de $name" -ForegroundColor Cyan
-        Invoke-Psql "DROP DATABASE IF EXISTS $name WITH (FORCE)" | Out-Host
+        # Entre guillemets : un nom valide peut être un mot réservé (user, order). Le motif exclut le guillemet.
+        Invoke-Psql "DROP DATABASE IF EXISTS `"$name`" WITH (FORCE)" | Out-Host
         Invoke-Migrate
     }
 }

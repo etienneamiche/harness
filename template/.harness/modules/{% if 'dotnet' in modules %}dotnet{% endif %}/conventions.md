@@ -20,7 +20,7 @@ backend/
 │   ├── MyApp.Api/             Program.cs, Controllers/ (+ un .http par contrôleur), Validators/, Hubs/
 │   ├── MyApp.Contracts/       DTO (requêtes, réponses), interfaces des hubs SignalR
 │   ├── MyApp.Services/        logique métier : I<Sujet>Service + implémentation
-│   ├── MyApp.Dal/             accès aux données : Generated/ (scaffolding), I<Sujet>Dal + implémentation
+│   ├── MyApp.Dal/             accès aux données : I<Sujet>Dal + implémentation, sur le DbContext de Data
 │   ├── MyApp.Clients/         un dossier par API appelée : <Service>/
 │   └── MyApp.Data/            DbContext et entités générés (Generated/), extensions partial
 └── tests/
@@ -34,7 +34,9 @@ backend/
 |---|---|
 | `Api` | `Contracts`, `Services` (et `Dal`, `Clients` **uniquement** pour l'enregistrement DI dans `Program.cs`) |
 | `Services` | `Contracts`, `Dal`, `Clients` |
-| `Dal`, `Clients` | `Contracts` si besoin, rien d'autre de l'app |
+| `Dal` | `Data`, `Contracts` si besoin, rien d'autre de l'app |
+| `Clients` | `Contracts` si besoin, rien d'autre de l'app |
+| `Data` | rien de l'app |
 | `Contracts` | rien |
 
 Un **test d'architecture** (NetArchTest, dans `MyApp.Api.Tests`) vérifie qu'aucun contrôleur n'utilise `Dal` ou `Clients` directement.
@@ -58,7 +60,7 @@ Un **test d'architecture** (NetArchTest, dans `MyApp.Api.Tests`) vérifie qu'auc
 - **On ne modifie jamais un objet reçu en paramètre.** On crée une copie modifiée et on la renvoie : `var updated = invoice with { Status = InvoiceStatus.Paid };`.
 - DTO, résultats, modèles métier : **`sealed record`**, propriétés `required` + `init`, ou record positionnel.
 - Collections exposées : `IReadOnlyList<T>`, `IReadOnlyDictionary<TKey, TValue>`.
-- **Seule exception : les entités EF à l'intérieur de `Dal`**, que le suivi des modifications d'EF impose de modifier. Elles ne sortent jamais de `Dal` : `Dal` renvoie des `record`.
+- **Seule exception : les entités EF**, générées dans `Data` et utilisées seulement par `Dal`, que le suivi des modifications d'EF impose de modifier. Elles ne sortent jamais de `Dal` : `Dal` renvoie des `record`.
 
 ## Données : database-first + DbUp
 
@@ -133,6 +135,6 @@ Une ligne dans `Program.cs` (`builder.AddMarbleStudioDefaults()`) branche : logs
 
 - **xUnit v3**, **Shouldly** pour les assertions, **NSubstitute** pour les doublures.
 - **Unitaires** : les services, avec `Dal` et `Clients` simulés.
-- **Intégration** : l'API via `WebApplicationFactory`, contre le **Postgres local** (Docker), **recréé et migré par DbUp à chaque lancement de `scripts/test.ps1`**. Pas de Testcontainers.
+- **Intégration** : l'API via `WebApplicationFactory`, contre le **Postgres local** (Docker), sur une base de test **recréée et migrée par le migrateur commun à chaque lancement de `scripts/test.ps1`** (`scripts/db.ps1 reset -Database <app>_test`). Pas de Testcontainers.
 - **Architecture** : le test NetArchTest des dépendances entre couches.
 - Nommage : `Methode_QuandCondition_DoitResultat` (en anglais : `GetById_WhenMissing_ReturnsNotFound`).

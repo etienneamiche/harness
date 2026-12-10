@@ -239,41 +239,62 @@ docker() {
 }
 
 # scripts/db.ps1 et le passage de launch.ps1 par lui, joués dans un projet généré avec un docker et un
-# dotnet simulés (scripts PowerShell placés en tête du PATH) : FAKE_TABLES liste les tables que psql
-# renvoie. Vérifie les commandes passées, et les refus.
+# dotnet simulés (scripts PowerShell placés en tête du PATH). FAKE_TABLES liste les tables que psql
+# renvoie, FAKE_CONFIG remplace la config compose, FAKE_FAIL fait échouer (code 3, avec un message sur
+# la sortie standard) l'appel qui contient ce texte. Vérifie les commandes passées, les codes de sortie
+# et les messages.
 function Test-DbScript([string] $Project, [string] $Dir) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
+    $bin = Join-Path $Dir 'bin'
+    $empty = Join-Path $Dir 'empty'
+    New-Item -ItemType Directory -Force $bin, $empty | Out-Null
     $fake = @'
 $line = "$(Split-Path $PSCommandPath -LeafBase) $($args -join ' ')"
 Add-Content -LiteralPath $env:FAKE_LOG $line
+if ($env:FAKE_FAIL -and $line.Contains($env:FAKE_FAIL)) { "échec simulé : $env:FAKE_FAIL"; exit 3 }
+$all = '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}},"migrator":{}}}'
 # Comme docker compose : sans tous les profils, la config omet le migrateur (profil tools).
 if ($line -match ' config --format json' -and $line -notmatch ' --profile \* ') { '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}}}}' }
-elseif ($line -match ' config --format json') { '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}},"migrator":{}}}' }
+elseif ($line -match ' config --format json') { $env:FAKE_CONFIG ? $env:FAKE_CONFIG : $all }
 elseif ($line -match ' port db 5432') { '127.0.0.1:55432' }
 elseif ($line -match 'SELECT' -and $env:FAKE_TABLES) { $env:FAKE_TABLES -split ',' }
 exit 0
 '@
-    foreach ($tool in 'docker', 'dotnet') { Set-Content -LiteralPath (Join-Path $Dir "$tool.ps1") $fake }
+    foreach ($tool in 'docker', 'dotnet') { Set-Content -LiteralPath (Join-Path $bin "$tool.ps1") $fake }
+    $pwsh = (Get-Command pwsh).Source
     $db = Join-Path $Project 'scripts' 'db.ps1'
     $launch = Join-Path $Project 'scripts' 'launch.ps1'
     $compose = Join-Path $Project 'backend' 'compose.yaml'
+    $extraData = Join-Path $Project 'backend' 'src' 'Other.Data'
     $migrate = 'run --rm --no-deps --env MIGRATOR_CONNECTION_STRING=Host=db;Port=5432;Username=postgres;Database={0} --env MIGRATOR_ENSURE_DATABASE=true migrator'
     $cases = @(
-        @{ Name = 'sans compose.yaml'; Script = $db; Args = @('up'); NoCompose = $true; Reason = 'backend/compose.yaml introuvable' }
+        @{ Name = 'sans compose.yaml'; Script = $db; Args = @('up'); NoCompose = $true; Reason = 'backend/compose.yaml introuvable'; Absent = @('docker') }
+        @{ Name = 'sans docker'; Script = $db; Args = @('up'); NoTools = $true; Reason = 'docker est introuvable' }
         @{ Name = 'up'; Script = $db; Args = @('up'); Calls = @('up --detach --wait db'); Absent = @(' run ') }
         @{ Name = 'migrate'; Script = $db; Args = @('migrate'); Calls = @('up --detach --wait db', ($migrate -f 'testapp')) }
-        @{ Name = 'nom de base invalide'; Script = $db; Args = @('migrate', '-Database', 'Test-App'); Reason = 'Nom de base invalide' }
-        @{ Name = 'base réservée'; Script = $db; Args = @('reset', '-Database', 'postgres'); Reason = 'réservée à Postgres' }
+        @{ Name = 'nom de base invalide'; Script = $db; Args = @('migrate', '-Database', 'Test-App'); Reason = 'Nom de base invalide'; Absent = @(' up ') }
+        @{ Name = 'nom de base suivi d''un saut de ligne'; Script = $db; Args = @('migrate', '-Database', "testapp`n"); Reason = 'Nom de base invalide'; Absent = @(' up ') }
+        @{ Name = 'base réservée'; Script = $db; Args = @('reset', '-Database', 'postgres'); Reason = 'réservée à Postgres'; Absent = @(' up ') }
+        @{ Name = 'service db absent'; Script = $db; Args = @('up'); Config = '{"services":{"web":{}}}'; Reason = 'pas de service db'; Absent = @(' up ') }
+        @{ Name = 'service migrator absent'; Script = $db; Args = @('migrate'); Config = '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}}}}'; Reason = 'pas de service migrator'; Absent = @(' run ') }
+        @{ Name = 'échec de docker compose up'; Script = $db; Args = @('up'); Fail = ' up '; Reason = 'docker compose up a échoué (code 3)' }
+        @{ Name = 'migration en échec, message rendu'; Script = $db; Args = @('migrate'); Fail = ' run '; Reason = 'docker compose run a échoué (code 3)'; Out = 'échec simulé :  run ' }
         @{ Name = 'reset de la base des tests'; Script = $db; Args = @('reset', '-Database', 'testapp_test')
-            Calls = @('DROP DATABASE IF EXISTS testapp_test WITH (FORCE)', ($migrate -f 'testapp_test')) }
+            Calls = @('DROP DATABASE IF EXISTS "testapp_test" WITH (FORCE)', ($migrate -f 'testapp_test')) }
         @{ Name = 'scaffold'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice,billing.customer'
-            Calls = @('dotnet tool restore', 'dotnet restore ','dotnet ef dbcontext scaffold Host=127.0.0.1;Port=55432;Username=postgres;Database=testapp Npgsql.EntityFrameworkCore.PostgreSQL',
+            Calls = @('dotnet tool restore', 'dotnet restore ', 'dotnet ef dbcontext scaffold Host=127.0.0.1;Port=55432;Username=postgres;Database=testapp Npgsql.EntityFrameworkCore.PostgreSQL',
                 '--context TestDbContext --force --no-onconfiguring --table public.invoice --table billing.customer')
             Absent = @(' run ') }
         @{ Name = 'scaffold sans table'; Script = $db; Args = @('scaffold'); Out = 'rien à générer'; Absent = @('dotnet ef') }
+        @{ Name = 'scaffold avec deux projets Data'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice'; ExtraData = $true; Reason = 'Un seul projet backend/src/*.Data attendu'; Absent = @('dotnet ') }
+        @{ Name = 'échec de dotnet tool restore'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice'; Fail = 'tool restore'; Reason = 'dotnet tool restore a échoué (code 3)'; Absent = @('dotnet ef') }
+        @{ Name = 'échec de dotnet restore'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice'; Fail = 'dotnet restore '; Reason = 'dotnet restore a échoué (code 3)'; Absent = @('dotnet ef') }
+        @{ Name = 'échec de dotnet ef'; Script = $db; Args = @('scaffold'); Tables = 'public.invoice'; Fail = 'dotnet ef'; Reason = 'dotnet ef dbcontext scaffold a échoué (code 3)'; Out = 'échec simulé : dotnet ef' }
         @{ Name = 'update'; Script = $db; Args = @('update'); Tables = 'public.invoice'; Calls = @(($migrate -f 'testapp'), 'dotnet ef dbcontext scaffold') }
-        @{ Name = 'launch avec compose.yaml'; Script = $launch; Args = @('-DryRun'); Out = 'base : scripts/db.ps1 migrate' }
+        @{ Name = 'launch avec compose.yaml'; Script = $launch; Args = @('-DryRun'); Out = 'base : scripts/db.ps1 migrate'; Absent = @('docker') }
         @{ Name = 'launch sans compose.yaml'; Script = $launch; Args = @('-DryRun'); NoCompose = $true; NotOut = 'db.ps1' }
+        @{ Name = 'launch, migration en échec'; Script = $launch; Args = @(); Fail = ' run '; Reason = 'docker compose run a échoué'; Calls = @(($migrate -f 'testapp')); Absent = @('dotnet watch') }
+        @{ Name = 'launch, migration réussie'; Script = $launch; Args = @(); Calls = @(($migrate -f 'testapp'), 'dotnet watch') }
     )
     New-Item -ItemType Directory -Force (Join-Path $Project 'backend' 'src' 'Test.Data'), (Join-Path $Project 'backend' 'src' 'Test.Api') | Out-Null
     $path = $env:Path
@@ -282,19 +303,22 @@ exit 0
         $log = Join-Path $Dir 'calls.log'
         Set-Content -LiteralPath $log ''
         if ($c.NoCompose) { Remove-Item -LiteralPath $compose -ErrorAction SilentlyContinue } else { Set-Content -LiteralPath $compose 'name: testapp' }
-        $env:Path = "$Dir$([IO.Path]::PathSeparator)$path"; $env:FAKE_LOG = $log; $env:FAKE_TABLES = $c.Tables
-        try { $out = pwsh -NoProfile -File $c.Script @($c.Args) 2>&1 | Out-String; $code = $LASTEXITCODE }
-        finally { $env:Path = $path; Remove-Item Env:FAKE_LOG, Env:FAKE_TABLES -ErrorAction SilentlyContinue }
-        $calls = (Get-Content -LiteralPath $log) -join "`n"
-        $ok = if ($c.Reason) { $code -ne 0 -and $out.Contains($c.Reason) -and -not ($calls -match 'compose --file .* (up|run|exec) ') }
-        else {
-            $code -eq 0 -and -not @($c.Calls | Where-Object { -not $calls.Contains($_) }) -and -not @($c.Absent | Where-Object { $calls.Contains($_) }) -and
-            (-not $c.Out -or $out.Contains($c.Out)) -and (-not $c.NotOut -or -not $out.Contains($c.NotOut))
+        if ($c.ExtraData) { New-Item -ItemType Directory -Force $extraData | Out-Null }
+        $env:Path = $c.NoTools ? $empty : "$bin$([IO.Path]::PathSeparator)$path"
+        $env:FAKE_LOG = $log; $env:FAKE_TABLES = $c.Tables; $env:FAKE_CONFIG = $c.Config; $env:FAKE_FAIL = $c.Fail
+        try { $out = & $pwsh -NoProfile -File $c.Script @($c.Args) 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally {
+            $env:Path = $path
+            Remove-Item Env:FAKE_LOG, Env:FAKE_TABLES, Env:FAKE_CONFIG, Env:FAKE_FAIL -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $extraData -ErrorAction SilentlyContinue
         }
+        $calls = (Get-Content -LiteralPath $log) -join "`n"
+        $ok = ($c.Reason ? ($code -ne 0 -and $out.Contains($c.Reason)) : $code -eq 0) -and
+            -not @($c.Calls | Where-Object { -not $calls.Contains($_) }) -and -not @($c.Absent | Where-Object { $calls.Contains($_) }) -and
+            (-not $c.Out -or $out.Contains($c.Out)) -and (-not $c.NotOut -or -not $out.Contains($c.NotOut))
         if ($ok) { Write-Host "db.ps1, $($c.Name) : OK" }
         else { Write-Host "db.ps1, $($c.Name) : obtenu (code $code) $out / appels : $calls" -ForegroundColor Red; $errors++ }
     }
-    Remove-Item -LiteralPath $compose -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $Project 'backend') -Recurse -Force
     $errors
 }
