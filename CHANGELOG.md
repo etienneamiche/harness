@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.6] - 2026-12-10
+
+La publication d'une image sur GHCR depuis `libs`, pour l'exécutable de migration commun de l'option postgres. Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** de `libs` : `publish.yml` accorde `packages: write` au workflow réutilisable.
+
 ### Ajouté
 - **Publication d'une image sur GHCR** (#116) : le workflow réutilisable de publication de `libs` accepte un registre `ghcr` dans `release.json` (`path` sous `dotnet/` avec un `.csproj` et un `Dockerfile`, et `image`). Il vérifie et construit l'image sans droit d'écriture, puis la pousse en `ghcr.io/<propriétaire>/<image>:<version>` (et `latest` hors préversion) depuis un job qui porte seul `packages: write`, avec le `GITHUB_TOKEN`. Une version déjà publiée est refusée. Le `publish.yml` de `libs` accorde désormais `packages: write` au workflow réutilisable. Pour l'exécutable de migration commun, livrable de la phase 6, permis pendant le gel du harness.
 - Suite de test : l'étape de résolution du paquet est jouée par bash sur un dépôt jetable (registre `ghcr`, ses refus, et un paquet NuGet), et l'étape de push avec un docker simulé (version nouvelle sous ses deux messages d'absence, préversion sans `latest`, version déjà publiée, réponse inattendue de GHCR, déconnexion dans tous les cas).
