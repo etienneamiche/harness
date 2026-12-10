@@ -14,14 +14,15 @@ Module `dotnet` du harness. S'ajoute aux conventions communes (`.harness/agents/
 ```
 backend/
 ├── MyApp.slnx · global.json · Directory.Build.props · Directory.Packages.props
+├── compose.yaml               Postgres local et migrateur commun (si l'app a une base)
 ├── db/migrations/             NNNN.<issue>.<slug>.sql (DbUp)
 ├── src/
 │   ├── MyApp.Api/             Program.cs, Controllers/ (+ un .http par contrôleur), Validators/, Hubs/
 │   ├── MyApp.Contracts/       DTO (requêtes, réponses), interfaces des hubs SignalR
 │   ├── MyApp.Services/        logique métier : I<Sujet>Service + implémentation
-│   ├── MyApp.Dal/             accès aux données : Generated/ (scaffolding), I<Sujet>Dal + implémentation
+│   ├── MyApp.Dal/             accès aux données : I<Sujet>Dal + implémentation, sur le DbContext de Data
 │   ├── MyApp.Clients/         un dossier par API appelée : <Service>/
-│   └── MyApp.Migrations/      exécutable DbUp (embarque db/migrations)
+│   └── MyApp.Data/            DbContext et entités générés (Generated/), extensions partial
 └── tests/
     ├── MyApp.Services.Tests/  tests unitaires
     └── MyApp.Api.Tests/       tests d'intégration + test d'architecture
@@ -33,7 +34,9 @@ backend/
 |---|---|
 | `Api` | `Contracts`, `Services` (et `Dal`, `Clients` **uniquement** pour l'enregistrement DI dans `Program.cs`) |
 | `Services` | `Contracts`, `Dal`, `Clients` |
-| `Dal`, `Clients` | `Contracts` si besoin, rien d'autre de l'app |
+| `Dal` | `Data`, `Contracts` si besoin, rien d'autre de l'app |
+| `Clients` | `Contracts` si besoin, rien d'autre de l'app |
+| `Data` | rien de l'app |
 | `Contracts` | rien |
 
 Un **test d'architecture** (NetArchTest, dans `MyApp.Api.Tests`) vérifie qu'aucun contrôleur n'utilise `Dal` ou `Clients` directement.
@@ -57,7 +60,7 @@ Un **test d'architecture** (NetArchTest, dans `MyApp.Api.Tests`) vérifie qu'auc
 - **On ne modifie jamais un objet reçu en paramètre.** On crée une copie modifiée et on la renvoie : `var updated = invoice with { Status = InvoiceStatus.Paid };`.
 - DTO, résultats, modèles métier : **`sealed record`**, propriétés `required` + `init`, ou record positionnel.
 - Collections exposées : `IReadOnlyList<T>`, `IReadOnlyDictionary<TKey, TValue>`.
-- **Seule exception : les entités EF à l'intérieur de `Dal`**, que le suivi des modifications d'EF impose de modifier. Elles ne sortent jamais de `Dal` : `Dal` renvoie des `record`.
+- **Seule exception : les entités EF**, générées dans `Data` et utilisées seulement par `Dal`, que le suivi des modifications d'EF impose de modifier. Elles ne sortent jamais de `Dal` : `Dal` renvoie des `record`.
 
 ## Données : database-first + DbUp
 
@@ -65,10 +68,13 @@ Un **test d'architecture** (NetArchTest, dans `MyApp.Api.Tests`) vérifie qu'auc
   - `NNNN` : numéro d'ordre sur 4 chiffres, le suivant du plus grand existant. La CI refuse deux fichiers avec le même numéro.
   - **Un fichier appliqué ne se modifie jamais** : on en ajoute un nouveau.
   - **Compatible avec la version précédente de l'app** : la migration s'exécute pendant que l'ancienne version sert encore. On ajoute une colonne avant de retirer l'ancienne, à la release suivante ; une colonne renommée en une seule release, c'est une panne pendant le déploiement.
-- **Le code EF est généré** depuis la base (`dotnet ef dbcontext scaffold`) dans `MyApp.Dal/Generated/`, **jamais modifié à la main** : les ajouts passent par des classes `partial` à côté.
-- **Le subagent `db-ops`** (Haiku) applique les migrations sur la base locale puis relance le scaffolding. Le déléguer à chaque fichier SQL ajouté.
-- **L'exécutable `MyApp.Migrations` applique chaque script dans sa propre transaction** (`WithTransactionPerScript()`) : un script qui échoue n'est pas appliqué à moitié. Conséquence : pas de `CREATE INDEX CONCURRENTLY` dans une migration.
-- **En production**, les migrations tournent dans le cluster : l'image `MyApp.Migrations` est lancée par un Job ArgoCD avant le déploiement (PreSync). La CI n'a jamais accès à la base.
+- **Le code EF est généré** depuis la base (`dotnet ef dbcontext scaffold`) dans `MyApp.Data/Generated/`, **jamais modifié à la main** : les ajouts passent par des classes `partial` à côté. Le projet `Data` référence `Npgsql.EntityFrameworkCore.PostgreSQL` et `Microsoft.EntityFrameworkCore.Design` ; `dotnet-ef` est un outil local du dépôt (`backend/.config/dotnet-tools.json`).
+- **Les migrations sont appliquées par le migrateur commun**, `MarbleStudio.Migrator` de `libs`, publié en image sur GHCR (`ghcr.io/etienneamiche/marblestudio-migrator`) : l'app n'a pas d'exécutable de migration à elle. Sa version est figée dans `backend/compose.yaml`, tenue à jour par Renovate.
+- **Le migrateur applique chaque script dans sa propre transaction** : un script qui échoue n'est pas appliqué à moitié. Conséquence : pas de `CREATE INDEX CONCURRENTLY` dans une migration. Son journal est la table `public.schema_versions`, que le code EF généré ignore.
+- **Postgres local** : `backend/compose.yaml` déclare le service `db` (Postgres, publié sur `127.0.0.1` seulement, sans mot de passe) et le service `migrator` (l'image du migrateur, `db/migrations` monté sur `/migrations`), sous un `name:` propre à l'app. La base locale n'a pas de secret.
+- **`scripts/db.ps1`** tient la base locale : `up` (démarre Postgres), `migrate` (applique les migrations, la base est créée si elle manque), `scaffold` (régénère `Generated/`), `update` (`migrate` puis `scaffold`), `reset` (supprime la base puis la migre). `-Database` vise une autre base, celle des tests par exemple. `scripts/launch.ps1` lance `db.ps1 migrate` avant l'app.
+- **Le subagent `db-ops`** (Haiku) applique les migrations sur la base locale puis relance le scaffolding (`db.ps1 update`). Le déléguer à chaque fichier SQL ajouté.
+- **En production**, les migrations tournent dans le cluster : l'image du migrateur, avec les scripts de l'app, est lancée par un Job ArgoCD avant le déploiement (PreSync). La CI n'a jamais accès à la base.
 - **Lectures** : `AsNoTracking`, projection directe vers un `record` avec `Select`, pagination bornée, `CancellationToken`. Le skill `optimizing-ef-core-queries` sert de grille de revue.
 - **Écritures** : dans `Dal` uniquement, par le suivi d'EF ou `ExecuteUpdateAsync` / `ExecuteDeleteAsync`.
 - Noms côté base en `snake_case` ; le scaffolding produit du PascalCase côté C#.
@@ -129,6 +135,6 @@ Une ligne dans `Program.cs` (`builder.AddMarbleStudioDefaults()`) branche : logs
 
 - **xUnit v3**, **Shouldly** pour les assertions, **NSubstitute** pour les doublures.
 - **Unitaires** : les services, avec `Dal` et `Clients` simulés.
-- **Intégration** : l'API via `WebApplicationFactory`, contre le **Postgres local** (Docker), **recréé et migré par DbUp à chaque lancement de `scripts/test.ps1`**. Pas de Testcontainers.
+- **Intégration** : l'API via `WebApplicationFactory`, contre le **Postgres local** (Docker), sur une base de test **recréée et migrée par le migrateur commun à chaque lancement de `scripts/test.ps1`** (`scripts/db.ps1 reset -Database <app>_test`). Pas de Testcontainers.
 - **Architecture** : le test NetArchTest des dépendances entre couches.
 - Nommage : `Methode_QuandCondition_DoitResultat` (en anglais : `GetById_WhenMissing_ReturnsNotFound`).
