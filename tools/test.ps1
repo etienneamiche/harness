@@ -277,7 +277,9 @@ exit 0
         @{ Name = 'base réservée'; Script = $db; Args = @('reset', '-Database', 'postgres'); Reason = 'réservée à Postgres'; Absent = @(' up ') }
         @{ Name = 'service db absent'; Script = $db; Args = @('up'); Config = '{"services":{"web":{}}}'; Reason = 'pas de service db'; Absent = @(' up ') }
         @{ Name = 'service migrator absent'; Script = $db; Args = @('migrate'); Config = '{"services":{"db":{"environment":{"POSTGRES_DB":"testapp"}}}}'; Reason = 'pas de service migrator'; Absent = @(' run ') }
-        @{ Name = 'échec de docker compose up'; Script = $db; Args = @('up'); Fail = ' up '; Reason = 'docker compose up a échoué (code 3)' }
+        @{ Name = 'échec de docker compose up'; Script = $db; Args = @('up'); Fail = ' up '; Reason = 'docker compose up a échoué (code 3)'; Out = 'échec simulé :  up ' }
+        @{ Name = 'échec de la config compose, message rendu'; Script = $db; Args = @('up'); Fail = ' config '; Reason = 'docker compose config a échoué (code 3)'; Out = 'échec simulé :  config '; Absent = @(' up ') }
+        @{ Name = 'échec du DROP, message rendu'; Script = $db; Args = @('reset'); Fail = 'DROP DATABASE'; Reason = 'docker compose exec a échoué (code 3)'; Out = 'échec simulé : DROP DATABASE'; Absent = @(' run ') }
         @{ Name = 'migration en échec, message rendu'; Script = $db; Args = @('migrate'); Fail = ' run '; Reason = 'docker compose run a échoué (code 3)'; Out = 'échec simulé :  run ' }
         @{ Name = 'reset de la base des tests'; Script = $db; Args = @('reset', '-Database', 'testapp_test')
             Calls = @('DROP DATABASE IF EXISTS "testapp_test" WITH (FORCE)', ($migrate -f 'testapp_test')) }
