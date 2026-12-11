@@ -1417,7 +1417,16 @@ Describe 'règles d''information' {
                 try {
                     $r = Invoke-GroupLaunch $f
                     $r.Code | Should -Be 0
-                    $r.Out | Should -Match "back s'est arrêté pendant le lancement \(code 7\)"
+                    $r.Out | Should -Match 'back était déjà arrêté \(code 7\)'
+                }
+                finally { Remove-Item $f.Parent -Recurse -Force }
+            }
+            It 'ne signale rien après un premier plan interrompu (Ctrl+C), qui arrête toute la console' -Skip:(-not $IsWindows) {
+                $f = New-GroupCopy @{ name = 'back'; roots = @('backend'); command = 'exit 7' } @{ name = 'front'; roots = @('frontend'); foreground = $true; command = 'Start-Sleep 3; exit 130' }
+                try {
+                    $r = Invoke-GroupLaunch $f
+                    $r.Code | Should -Be 130
+                    $r.Out | Should -Not -Match 'déjà arrêté'
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
             }

@@ -139,6 +139,8 @@ if (Test-Path -LiteralPath (Join-Path $project 'backend' 'compose.yaml') -PathTy
 }
 
 $background = [System.Collections.Generic.List[object]]::new()
+# Vrai tant que le premier plan n'a pas rendu la main de lui-même (Ctrl+C l'interrompt).
+$interrupted = $false
 Push-Location $project
 try {
     # Toutes les installations d'abord : une brique qui ne s'installe pas ne laisse rien tourner.
@@ -165,17 +167,24 @@ try {
         }
         Write-Host "$($brick.Name) : $($brick.Command)" -ForegroundColor Cyan
         if (-not $DryRun) {
+            $interrupted = $true
             & $file @arguments
-            exit $LASTEXITCODE
+            $code = $LASTEXITCODE
+            # Ctrl+C : 0xC000013A sous Windows, 130 ailleurs.
+            $interrupted = $code -in -1073741510, 130
+            exit $code
         }
     }
 }
 finally {
     foreach ($started in $background) {
         # Une brique de fond déjà finie (sops sans clé, projet introuvable) ne doit pas passer
-        # inaperçue derrière la sortie du premier plan.
+        # inaperçue derrière la sortie du premier plan. Après un Ctrl+C, qui atteint toute la
+        # console, elle s'est arrêtée normalement : rien à signaler.
         if ($started.Process.HasExited) {
-            Write-Host "$($started.Name) s'est arrêté pendant le lancement (code $($started.Process.ExitCode)) : voir sa sortie plus haut." -ForegroundColor Yellow
+            if (-not $interrupted) {
+                Write-Host "$($started.Name) était déjà arrêté (code $($started.Process.ExitCode)) : voir sa sortie plus haut." -ForegroundColor Yellow
+            }
         }
         else { Stop-Tree $started.Process }
     }
