@@ -11,12 +11,14 @@
   le premier présent est retenu, et {root} est remplacé par son nom. Si le dossier `installed`
   manque, la commande `install` passe d'abord.
 
-  Une seule brique à la fois : le front (module react) ou l'API (module dotnet). Le lancement de
-  plusieurs briques ensemble arrive plus tard dans la phase 6.
+  Plusieurs briques (frontend/ et backend/ d'une app) se lancent ensemble, dans la même console :
+  chaque commande `install` d'abord, puis les briques sans `foreground` en tâche de fond (le back),
+  enfin celle qui a `foreground` au premier plan (le front). Quand celle-ci s'arrête (Ctrl+C), les
+  briques en tâche de fond sont arrêtées avec leurs processus enfants.
 
-  Secrets de dev : si le fichier SOPS de l'app existe, la commande de lancement passe par
-  `sops exec-env`. Les valeurs n'arrivent que dans l'environnement du processus lancé : ni
-  fichier en clair, ni affichage. Par défaut, le fichier est homelab/secrets/dev/<project_name>.sops.yaml,
+  Secrets de dev : seules les briques qui déclarent `secrets` (le back) les reçoivent. Si le
+  fichier SOPS de l'app existe, leur commande de lancement passe par `sops exec-env`. Les valeurs
+  n'arrivent que dans l'environnement du processus lancé : ni fichier en clair, ni affichage. Par défaut, le fichier est homelab/secrets/dev/<project_name>.sops.yaml,
   homelab étant le dossier voisin du projet et project_name celui de .copier-answers.harness.yml.
   Sans ce fichier, l'app se lance sans secret. L'installation ne reçoit jamais les secrets.
 
@@ -52,10 +54,12 @@ $bricks = foreach ($manifest in Get-ChildItem (Join-Path $project '.harness' 'mo
     $root = @($launch.roots) | Where-Object { Test-Path -LiteralPath (Join-Path $project $_) -PathType Container } | Select-Object -First 1
     if ($root) {
         [pscustomobject]@{
-            Name      = $launch.name
-            Installed = if ($launch.installed) { $launch.installed.Replace('{root}', $root) }
-            Install   = if ($launch.install) { $launch.install.Replace('{root}', $root) }
-            Command   = $launch.command.Replace('{root}', $root)
+            Name       = $launch.name
+            Installed  = if ($launch.installed) { $launch.installed.Replace('{root}', $root) }
+            Install    = if ($launch.install) { $launch.install.Replace('{root}', $root) }
+            Command    = $launch.command.Replace('{root}', $root)
+            Secrets    = $launch.secrets -eq $true
+            Foreground = $launch.foreground -eq $true
         }
     }
 }
@@ -64,13 +68,16 @@ $bricks = @($bricks)
 if ($bricks.Count -eq 0) {
     Stop-Launch "Rien à lancer : aucun module de .harness/modules ne déclare de lancement pour un dossier de ce projet."
 }
-if ($bricks.Count -gt 1) {
-    Stop-Launch "Plusieurs briques à lancer ($($bricks.Name -join ', ')) : le lancement groupé n'existe pas encore."
+$foreground = @($bricks | Where-Object Foreground)
+if ($foreground.Count -gt 1) {
+    Stop-Launch "Plusieurs briques veulent le premier plan ($($foreground.Name -join ', ')) : une seule le peut."
 }
+# Le premier plan en dernier ; sans brique qui le demande, la dernière trouvée le prend.
+$bricks = @($bricks | Where-Object { -not $_.Foreground }) + $foreground
 
-$brick = $bricks[0]
-
-# Secrets de dev : le fichier désigné, sinon celui de l'app dans le homelab voisin, s'il existe.
+# Secrets de dev, pour les seules briques qui les déclarent : le fichier désigné, sinon celui de
+# l'app dans le homelab voisin, s'il existe.
+$secretBricks = @($bricks | Where-Object Secrets)
 if ($SecretsFile) {
     if (-not (Test-Path -LiteralPath $SecretsFile -PathType Leaf)) { Stop-Launch "Fichier de secrets introuvable : $SecretsFile" }
     $secrets = (Resolve-Path -LiteralPath $SecretsFile).Path
@@ -90,11 +97,27 @@ else {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { $secrets = $candidate }
     }
 }
+if ($secrets -and $secretBricks.Count -eq 0) { $secrets = $null }
 if ($secrets) {
     if (-not (Get-Command sops -ErrorAction SilentlyContinue)) {
         Stop-Launch "Secrets de dev présents ($secrets), mais sops est introuvable : il s'installe avec le profil admin de setup-workstation.ps1."
     }
-    Write-Host "secrets de dev : $secrets (sops exec-env)" -ForegroundColor Cyan
+    Write-Host "secrets de dev : $secrets (sops exec-env, pour $($secretBricks.Name -join ', '))" -ForegroundColor Cyan
+}
+
+# Le programme et ses arguments qui lancent une brique. sops exec-env passe la commande au shell
+# du système (cmd /C, sh -c) : encodée, elle traverse ce shell sans souci de guillemets.
+function Get-Invocation($Brick) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Brick.Command))
+    if ($secrets -and $Brick.Secrets) { 'sops', @('exec-env', $secrets, "pwsh -NoProfile -EncodedCommand $encoded") }
+    else { 'pwsh', @('-NoProfile', '-EncodedCommand', $encoded) }
+}
+
+# Arrête un processus lancé en tâche de fond, avec ses enfants (dotnet watch lance l'API).
+function Stop-Tree([System.Diagnostics.Process] $Process) {
+    if ($Process.HasExited) { return }
+    if ($IsWindows) { taskkill /PID $Process.Id /T /F *> $null }
+    else { $Process.Kill($true) }
 }
 
 # Base locale : si l'app en a une (backend/compose.yaml), Postgres démarre et les migrations
@@ -111,27 +134,39 @@ if (Test-Path -LiteralPath (Join-Path $project 'backend' 'compose.yaml') -PathTy
     }
 }
 
+$background = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
 Push-Location $project
 try {
-    if ($brick.Install -and -not (Test-Path -LiteralPath (Join-Path $project $brick.Installed))) {
-        Write-Host "$($brick.Name) : $($brick.Install)" -ForegroundColor Cyan
-        if (-not $DryRun) {
-            pwsh -NoProfile -Command $brick.Install
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # Toutes les installations d'abord : une brique qui ne s'installe pas ne laisse rien tourner.
+    foreach ($brick in $bricks) {
+        if ($brick.Install -and -not (Test-Path -LiteralPath (Join-Path $project $brick.Installed))) {
+            Write-Host "$($brick.Name) : $($brick.Install)" -ForegroundColor Cyan
+            if (-not $DryRun) {
+                pwsh -NoProfile -Command $brick.Install
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
         }
     }
-    Write-Host "$($brick.Name) : $($brick.Command)" -ForegroundColor Cyan
-    if (-not $DryRun) {
-        if ($secrets) {
-            # sops exec-env passe la commande au shell du système (cmd /C, sh -c) : encodée, elle
-            # traverse ce shell sans souci de guillemets.
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($brick.Command))
-            sops exec-env $secrets "pwsh -NoProfile -EncodedCommand $encoded"
+    $last = $bricks[-1]
+    foreach ($brick in $bricks) {
+        $file, $arguments = Get-Invocation $brick
+        if ($brick -ne $last) {
+            Write-Host "$($brick.Name) : $($brick.Command) (en tâche de fond)" -ForegroundColor Cyan
+            if (-not $DryRun) {
+                # Start-Process reçoit une seule ligne de commande : chaque argument entre guillemets.
+                $commandLine = ($arguments | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
+                $background.Add((Start-Process $file -ArgumentList $commandLine -NoNewWindow -PassThru))
+            }
+            continue
         }
-        else { pwsh -NoProfile -Command $brick.Command }
-        exit $LASTEXITCODE
+        Write-Host "$($brick.Name) : $($brick.Command)" -ForegroundColor Cyan
+        if (-not $DryRun) {
+            & $file @arguments
+            exit $LASTEXITCODE
+        }
     }
 }
 finally {
+    foreach ($process in $background) { Stop-Tree $process }
     Pop-Location
 }
