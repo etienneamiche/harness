@@ -179,10 +179,10 @@ try {
 finally {
     foreach ($started in $background) {
         # Une brique de fond déjà finie (sops sans clé, projet introuvable) ne doit pas passer
-        # inaperçue derrière la sortie du premier plan. Après un Ctrl+C, qui atteint toute la
-        # console, elle s'est arrêtée normalement : rien à signaler.
+        # inaperçue derrière la sortie du premier plan. Un Ctrl+C atteint toute la console : une
+        # brique arrêtée dans les dernières secondes l'a été par lui, normalement.
         if ($started.Process.HasExited) {
-            if (-not $interrupted) {
+            if (-not $interrupted -or $started.Process.ExitTime -lt (Get-Date).AddSeconds(-5)) {
                 Write-Host "$($started.Name) était déjà arrêté (code $($started.Process.ExitCode)) : voir sa sortie plus haut." -ForegroundColor Yellow
             }
         }

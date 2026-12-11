@@ -1421,12 +1421,23 @@ Describe 'règles d''information' {
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
             }
-            It 'ne signale rien après un premier plan interrompu (Ctrl+C), qui arrête toute la console' -Skip:(-not $IsWindows) {
-                $f = New-GroupCopy @{ name = 'back'; roots = @('backend'); command = 'exit 7' } @{ name = 'front'; roots = @('frontend'); foreground = $true; command = 'Start-Sleep 3; exit 130' }
+            It 'ne signale pas un back arrêté avec le premier plan par Ctrl+C (code <code>)' -Skip:(-not $IsWindows) -TestCases @(@{ code = 130 }, @{ code = -1073741510 }) {
+                param($code)
+                # Le back s'arrête une seconde environ avant le front, comme sous un Ctrl+C partagé.
+                $f = New-GroupCopy @{ name = 'back'; roots = @('backend'); command = 'Start-Sleep 3; exit 7' } @{ name = 'front'; roots = @('frontend'); foreground = $true; command = "Start-Sleep 4; exit $code" }
+                try {
+                    $r = Invoke-GroupLaunch $f
+                    $r.Code | Should -Be $code
+                    $r.Out | Should -Not -Match '(?m)^back\b.*\(code 7\)'
+                }
+                finally { Remove-Item $f.Parent -Recurse -Force }
+            }
+            It 'signale un back mort bien avant un Ctrl+C' -Skip:(-not $IsWindows) {
+                $f = New-GroupCopy @{ name = 'back'; roots = @('backend'); command = 'exit 7' } @{ name = 'front'; roots = @('frontend'); foreground = $true; command = 'Start-Sleep 9; exit 130' }
                 try {
                     $r = Invoke-GroupLaunch $f
                     $r.Code | Should -Be 130
-                    $r.Out | Should -Not -Match 'déjà arrêté'
+                    $r.Out | Should -Match 'back était déjà arrêté \(code 7\)'
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
             }
