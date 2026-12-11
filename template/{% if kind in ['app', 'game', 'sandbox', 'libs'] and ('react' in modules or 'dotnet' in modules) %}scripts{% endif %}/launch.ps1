@@ -18,8 +18,9 @@
 
   Secrets de dev : seules les briques qui déclarent `secrets` (le back) les reçoivent. Si le
   fichier SOPS de l'app existe, leur commande de lancement passe par `sops exec-env`. Les valeurs
-  n'arrivent que dans l'environnement du processus lancé : ni fichier en clair, ni affichage. Par défaut, le fichier est homelab/secrets/dev/<project_name>.sops.yaml,
-  homelab étant le dossier voisin du projet et project_name celui de .copier-answers.harness.yml.
+  n'arrivent que dans l'environnement du processus lancé : ni fichier en clair, ni affichage. Par
+  défaut, le fichier est homelab/secrets/dev/<project_name>.sops.yaml, homelab étant le dossier
+  voisin du projet et project_name celui de .copier-answers.harness.yml.
   Sans ce fichier, l'app se lance sans secret. L'installation ne reçoit jamais les secrets.
 
   Base locale : si backend/compose.yaml existe, `scripts/db.ps1 migrate` démarre Postgres et
@@ -97,7 +98,10 @@ else {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { $secrets = $candidate }
     }
 }
-if ($secrets -and $secretBricks.Count -eq 0) { $secrets = $null }
+if ($secrets -and $secretBricks.Count -eq 0) {
+    if ($SecretsFile) { Write-Host "secrets de dev : $secrets ne sert à aucune brique (aucune ne déclare secrets)" -ForegroundColor Yellow }
+    $secrets = $null
+}
 if ($secrets) {
     if (-not (Get-Command sops -ErrorAction SilentlyContinue)) {
         Stop-Launch "Secrets de dev présents ($secrets), mais sops est introuvable : il s'installe avec le profil admin de setup-workstation.ps1."
@@ -134,7 +138,7 @@ if (Test-Path -LiteralPath (Join-Path $project 'backend' 'compose.yaml') -PathTy
     }
 }
 
-$background = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+$background = [System.Collections.Generic.List[object]]::new()
 Push-Location $project
 try {
     # Toutes les installations d'abord : une brique qui ne s'installe pas ne laisse rien tourner.
@@ -155,7 +159,7 @@ try {
             if (-not $DryRun) {
                 # Start-Process reçoit une seule ligne de commande : chaque argument entre guillemets.
                 $commandLine = ($arguments | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
-                $background.Add((Start-Process $file -ArgumentList $commandLine -NoNewWindow -PassThru))
+                $background.Add([pscustomobject]@{ Name = $brick.Name; Process = (Start-Process $file -ArgumentList $commandLine -NoNewWindow -PassThru) })
             }
             continue
         }
@@ -167,6 +171,13 @@ try {
     }
 }
 finally {
-    foreach ($process in $background) { Stop-Tree $process }
+    foreach ($started in $background) {
+        # Une brique de fond déjà finie (sops sans clé, projet introuvable) ne doit pas passer
+        # inaperçue derrière la sortie du premier plan.
+        if ($started.Process.HasExited) {
+            Write-Host "$($started.Name) s'est arrêté pendant le lancement (code $($started.Process.ExitCode)) : voir sa sortie plus haut." -ForegroundColor Yellow
+        }
+        else { Stop-Tree $started.Process }
+    }
     Pop-Location
 }

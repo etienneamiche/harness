@@ -1369,15 +1369,21 @@ Describe 'règles d''information' {
                     Set-Content (Join-Path $bin 'sops.cmd') "@`"$(Join-Path $PSHOME 'pwsh.exe')`" -NoProfile -File `"%~dp0sops-fake.ps1`" %*"
                     [pscustomobject]@{ Parent = $parent; Copy = $copy; Bin = $bin; Log = Join-Path $parent 'sops.json'; Pid = Join-Path $parent 'back.pid' }
                 }
+                # La sortie va dans des fichiers et l'on n'attend que le processus du script : un tube
+                # attendrait aussi le back, qui hérite de ses poignées, et masquerait un back non arrêté.
                 function Invoke-GroupLaunch($Fixture, [string[]] $Arguments = @()) {
                     Invoke-WithEnv @{ PATH = ($Fixture.Bin + [IO.Path]::PathSeparator + $PSHOME + [IO.Path]::PathSeparator + $env:SystemRoot + '\System32'); ZZ_SOPS_LOG = $Fixture.Log; ZZ_BACK_PID = $Fixture.Pid; ZZ_HARNESS_SECRET = $null } {
-                        $out = & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $Fixture.Copy 'scripts' 'launch.ps1') @Arguments *>&1 | Out-String
-                        [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE }
+                        $stdout = Join-Path $Fixture.Parent 'launch.out'
+                        $clock = [Diagnostics.Stopwatch]::StartNew()
+                        $launch = Start-Process (Join-Path $PSHOME 'pwsh') -ArgumentList (@('-NoProfile', '-File', "`"$(Join-Path $Fixture.Copy 'scripts' 'launch.ps1')`"") + $Arguments) `
+                            -RedirectStandardOutput $stdout -RedirectStandardError (Join-Path $Fixture.Parent 'launch.err') -NoNewWindow -PassThru
+                        if (-not $launch.WaitForExit(60000)) { $launch.Kill($true); throw 'le lancement ne s''est pas terminé en 60 s' }
+                        [pscustomobject]@{ Out = (Get-Content $stdout -Raw) + (Get-Content (Join-Path $Fixture.Parent 'launch.err') -Raw); Code = $launch.ExitCode; Seconds = $clock.Elapsed.TotalSeconds }
                     }
                 }
             }
             It 'lance le back en tâche de fond avec les secrets, le front au premier plan sans eux, puis arrête le back' -Skip:(-not $IsWindows) {
-                $back = @{ name = 'back'; roots = @('backend'); secrets = $true; command = 'Set-Content $env:ZZ_BACK_PID "$PID $env:ZZ_HARNESS_SECRET"; Start-Sleep 120' }
+                $back = @{ name = 'back'; roots = @('backend'); secrets = $true; command = 'Set-Content $env:ZZ_BACK_PID "$PID $env:ZZ_HARNESS_SECRET"; Start-Sleep 300' }
                 $front = @{
                     name = 'front'; roots = @('frontend'); foreground = $true
                     command = 'if ($env:ZZ_HARNESS_SECRET) { exit 9 }; $end = (Get-Date).AddSeconds(30); while (-not (Test-Path $env:ZZ_BACK_PID) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }; if (Test-Path $env:ZZ_BACK_PID) { exit 4 }; exit 8'
@@ -1393,10 +1399,25 @@ Describe 'règles d''information' {
                     $sopsArgs = @(Get-Content $f.Log -Raw | ConvertFrom-Json)
                     $sopsArgs[1] | Should -Be (Join-Path $f.Parent 'homelab' 'secrets' 'dev' 'demo.sops.yaml')
                     [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($sopsArgs[2] -split ' ')[-1])) | Should -Be $back.command
-                    # Le front fini, le back et ses processus enfants sont arrêtés.
-                    $end = (Get-Date).AddSeconds(10)
-                    while ((Get-Process -Id $backPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+                    # Le front fini, le script s'arrête aussitôt, et le back (petit-enfant du sops factice)
+                    # avec lui : sans l'arrêt de l'arbre, il dormirait encore 300 s.
+                    $r.Seconds | Should -BeLessThan 45
+                    $end = (Get-Date).AddSeconds(3)
+                    while ((Get-Process -Id $backPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
                     Get-Process -Id $backPid -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+                }
+                finally {
+                    # En cas d'échec, le back ne survit pas au test (le sops factice qui l'attend finit avec lui).
+                    if (Test-Path $f.Pid) { Stop-Process -Id ((Get-Content $f.Pid -Raw).Trim() -split ' ')[0] -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+                    Remove-Item $f.Parent -Recurse -Force
+                }
+            }
+            It 'signale un back arrêté pendant le lancement' -Skip:(-not $IsWindows) {
+                $f = New-GroupCopy @{ name = 'back'; roots = @('backend'); command = 'exit 7' } @{ name = 'front'; roots = @('frontend'); foreground = $true; command = 'Start-Sleep 3; exit 0' }
+                try {
+                    $r = Invoke-GroupLaunch $f
+                    $r.Code | Should -Be 0
+                    $r.Out | Should -Match "back s'est arrêté pendant le lancement \(code 7\)"
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
             }
@@ -1460,6 +1481,16 @@ Describe 'règles d''information' {
                     $r.Code | Should -Be 3
                     $r.Out | Should -Match '(?m)^dev node'
                     $r.Out | Should -Not -Match 'secrets de dev'
+                    Test-Path $f.Log | Should -BeFalse
+                }
+                finally { Remove-Item $f.Parent -Recurse -Force }
+            }
+            It 'dit qu''un -SecretsFile ne sert à rien quand aucune brique ne déclare de secrets' {
+                $f = New-SecretsCopy -WithSecrets -Secrets $false
+                try {
+                    $r = Invoke-SecretsLaunch $f -Arguments '-SecretsFile', (Join-Path $f.Parent 'homelab' 'secrets' 'dev' 'demo.sops.yaml')
+                    $r.Code | Should -Be 3
+                    $r.Out | Should -Match 'ne sert à aucune brique'
                     Test-Path $f.Log | Should -BeFalse
                 }
                 finally { Remove-Item $f.Parent -Recurse -Force }
