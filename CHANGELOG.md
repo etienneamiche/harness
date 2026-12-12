@@ -6,7 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [0.6.8] - 2026-12-12
 
-Le lancement groupé d'une app front + back : `scripts/launch.ps1` lance ensemble le front React et le back .NET, et le module `react` régénère le client de l'API quand le back change (`api: openapi` de `template-react`). Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : un front lancé seul ne reçoit plus les secrets de dev ; un module hors du harness qui veut les secrets déclare `secrets: true` dans son bloc `launch`.
+Le lancement groupé d'une app front + back : `scripts/launch.ps1` lance ensemble le front React et le back .NET, et le module `react` régénère le client de l'API quand le back change (`api: openapi` de `template-react`). Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : un projet front + back, qui ne se lançait plus depuis la 0.6.4, se relance par `scripts/launch.ps1`, qui démarre aussi le back (et migre la base si `backend/compose.yaml` existe) : le lancement du front à la main n'est plus nécessaire. Un front lancé seul ne reçoit plus les secrets de dev ; un module hors du harness qui veut les secrets déclare `secrets: true` dans son bloc `launch`.
 
 ### Ajouté
 - **Lancement groupé** (#124) : devant `frontend/` et `backend/`, `scripts/launch.ps1` applique les migrations (si `backend/compose.yaml` existe), passe les installations, démarre le back en tâche de fond dans la même console, puis le front au premier plan. Quand le front s'arrête, le back est arrêté avec ses processus enfants. Une brique de fond déjà arrêtée est signalée avec son code ; après un Ctrl+C, seulement si elle s'est arrêtée plus de 5 s avant la fin. Le bloc `launch` d'un module gagne `foreground` (react) ; deux premiers plans sont refusés.
@@ -15,6 +15,7 @@ Le lancement groupé d'une app front + back : `scripts/launch.ps1` lance ensembl
 
 ### Modifié
 - **Secrets de dev pour les seules briques qui les déclarent** (#124) : le champ `secrets` du bloc `launch` (dotnet) fait passer la commande par `sops exec-env`. Le front ne les reçoit plus, même lancé seul. Un `-SecretsFile` qui ne sert à aucune brique est signalé.
+- **Conventions des modules `react` et `dotnet`** (#124) : `api:generate` rejoint les scripts attendus du `package.json` du front avec `api: openapi`, le contrôle de fin de tour régénère le client, et le lancement groupé est décrit (front au premier plan, back en tâche de fond, secrets au seul back).
 - **Ordre des contrôles de fin de tour** (#124) : les modules passent dans l'ordre de leur nom, sur tout système (dotnet avant react).
 
 ## [0.6.7] - 2026-12-10
