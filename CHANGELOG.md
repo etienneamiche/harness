@@ -4,6 +4,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.6.8] - 2026-12-12
+
+Le lancement groupé d'une app front + back : `scripts/launch.ps1` lance ensemble le front React et le back .NET, et le module `react` régénère le client de l'API quand le back change (`api: openapi` de `template-react`). Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : un front lancé seul ne reçoit plus les secrets de dev ; un module hors du harness qui veut les secrets déclare `secrets: true` dans son bloc `launch`.
+
+### Ajouté
+- **Lancement groupé** (#124) : devant `frontend/` et `backend/`, `scripts/launch.ps1` applique les migrations (si `backend/compose.yaml` existe), passe les installations, démarre le back en tâche de fond dans la même console, puis le front au premier plan. Quand le front s'arrête, le back est arrêté avec ses processus enfants. Une brique de fond déjà arrêtée est signalée avec son code ; après un Ctrl+C, seulement si elle s'est arrêtée plus de 5 s avant la fin. Le bloc `launch` d'un module gagne `foreground` (react) ; deux premiers plans sont refusés.
+- **Régénération du client de l'API** (#124) : contrôle de fin de tour « client de l'API » du module `react`. Quand `backend/openapi.json` ou un `.cs` du back change, et que le front a `orval.config.ts` et ses dépendances installées, il lance `pnpm api:generate` puis `pnpm typecheck`, après le build du back qui réécrit `openapi.json`.
+- Suite de test : lancement groupé réel avec des modules et un sops factices (ordre, secrets, back arrêté, back mort tôt, codes de Ctrl+C), et régénération du client avec un pnpm et un dotnet factices.
+
+### Modifié
+- **Secrets de dev pour les seules briques qui les déclarent** (#124) : le champ `secrets` du bloc `launch` (dotnet) fait passer la commande par `sops exec-env`. Le front ne les reçoit plus, même lancé seul. Un `-SecretsFile` qui ne sert à aucune brique est signalé.
+- **Ordre des contrôles de fin de tour** (#124) : les modules passent dans l'ordre de leur nom, sur tout système (dotnet avant react).
+
 ## [0.6.7] - 2026-12-10
 
 La base locale des apps .NET : `scripts/db.ps1` tient le Postgres local que déclare `backend/compose.yaml` (option postgres de `template-dotnet`), avec le migrateur commun de `libs`, et `scripts/launch.ps1` migre la base avant l'app. Les conventions Données suivent. Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : rien à faire tant que l'app n'a pas de `backend/compose.yaml`.
