@@ -13,6 +13,11 @@
       "roots": ["frontend", "node"],
       "files": "\\.tsx?$",
       "command": "pnpm --dir {root} typecheck"
+    },
+    {
+      "name": "client de l'API",
+      "files": "^backend/(openapi\\.json|src/.*\\.cs)$",
+      "command": "if (-not (Test-Path frontend/orval.config.ts) -or -not (Test-Path frontend/node_modules)) { exit 0 }; pnpm --dir frontend api:generate; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm --dir frontend typecheck"
     }
   ],
   "launch": {
@@ -20,7 +25,8 @@
     "roots": ["frontend", "node"],
     "installed": "{root}/node_modules",
     "install": "pnpm --dir {root} install",
-    "command": "pnpm --dir {root} dev"
+    "command": "pnpm --dir {root} dev",
+    "foreground": true
   },
   "structural": [
     "^frontend/(vite\\.config\\.ts|tsconfig[^/]*\\.json|biome\\.json|orval\\.config\\.ts|package\\.json)$",

@@ -54,7 +54,7 @@ frontend/src/
 
 ## Données serveur (`api: openapi`)
 
-- **Le client est généré** par Orval depuis la spécification OpenAPI du backend, dans `src/api/generated/` : `pnpm api:generate`. On ne le modifie jamais : on régénère, et le compilateur signale ce qui casse.
+- **Le client est généré** par Orval depuis la spécification OpenAPI du backend, dans `src/api/generated/` : `pnpm api:generate`, qui lit `../backend/openapi.json`, écrit par le build du back. On ne le modifie jamais : on régénère, et le compilateur signale ce qui casse. Le contrôle de fin de tour le fait seul quand le back change (`backend/openapi.json` ou un `.cs`) et que le front a `orval.config.ts` et ses dépendances installées : `api:generate`, puis `typecheck`, après le build du back.
 - **Chaque feature expose ses hooks dans `<feature>.queries.ts`**, en s'appuyant sur le client généré : clés de cache, invalidations après mutation, transformations pour l'affichage. Les composants n'importent pas `api/generated/` directement.
 - Pas d'appel `fetch` écrit à la main.
 
@@ -111,5 +111,5 @@ frontend/src/
 ## Qualité
 
 - **Biome** pour le lint et le format, avec la configuration du harness (`frontend/biome.json` étend `.harness/modules/react/biome.json`). Les types se vérifient par le script `typecheck` du `package.json`.
-- **Scripts attendus** dans le `package.json` du front (`frontend/`, ou `node/` dans `libs`) : `typecheck`, lancé par le contrôle de fin de tour (dans un front généré, il réécrit l'arbre des routes puis lance `tsc -b`), et `dev`, lancé par `scripts/launch.ps1`.
+- **Scripts attendus** dans le `package.json` du front (`frontend/`, ou `node/` dans `libs`) : `typecheck`, lancé par le contrôle de fin de tour (dans un front généré, il réécrit l'arbre des routes puis lance `tsc -b`), `dev`, lancé par `scripts/launch.ps1`, et `api:generate` avec `api: openapi`. Avec un back, `scripts/launch.ps1` lance le front au premier plan et le back en tâche de fond ; en local, `pnpm dev` relaie `/api` vers le back. Le front ne reçoit pas les secrets de dev.
 - Biome et `typecheck` tournent à chaque fin de tour d'agent (`stop-checks`). Un avertissement se corrige, il ne se désactive pas.
