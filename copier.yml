@@ -51,6 +51,12 @@ modules:
   validator: >-
     {% if 'game' in modules and not ('dotnet' in modules and 'react' in modules) %}Le module game s'utilise avec dotnet et react.{% elif 'python' in modules and 'dotnet' in modules %}Un dépôt n'a qu'un seul backend : python et dotnet ne vont pas ensemble.{% elif 'infra' in modules and kind != 'infra' %}Le module infra est réservé au dépôt d'infrastructure (type infra).{% endif %}
 
+# Déduite des réponses, jamais posée : une app dont la CI construit les images (front React, back .NET).
+app_images:
+  type: bool
+  default: "{{ kind in ['app', 'game', 'sandbox'] and ('react' in modules or 'dotnet' in modules) }}"
+  when: false
+
 hook_profile:
   type: str
   help: Sévérité des hooks
