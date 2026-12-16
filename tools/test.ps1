@@ -301,6 +301,7 @@ function Test-AppResolve([string] $Dir) {
         @{ Name = 'back seul'; Expect = "images=[$back]"; Files = 'backend/App.slnx', 'backend/Dockerfile' }
         @{ Name = 'front sans Dockerfile'; Reason = 'frontend/Dockerfile absent'; Files = , 'frontend/package.json' }
         @{ Name = 'base sans image des migrations'; Reason = 'backend/Dockerfile.migrations absent'; Files = 'backend/App.slnx', 'backend/Dockerfile', 'backend/db/migrations/0001.sql' }
+        @{ Name = 'back Python'; Reason = 'pour un back Python'; Files = 'frontend/package.json', 'frontend/Dockerfile', 'backend/pyproject.toml' }
         @{ Name = 'aucune brique'; Reason = 'aucune image à construire'; Files = , 'README.md' }
     )
     foreach ($c in $cases) {
@@ -309,7 +310,7 @@ function Test-AppResolve([string] $Dir) {
         foreach ($file in $c.Files) { New-Item -ItemType File -Force (Join-Path $app $file) | Out-Null }
         $r = Invoke-WorkflowStep $images $Dir @{ VERSION = '1.4.0'; REPOSITORY = 'Owner-X/mon-app' } $app
         $ok = if ($c.Reason) { $r.Code -ne 0 -and $r.Out.Contains($c.Reason) }
-        else { $r.Code -eq 0 -and $c.Expect -in $r.Lines -and 'prefix=ghcr.io/owner-x/mon-app' -in $r.Lines -and (($c.Expect -replace '^images=') | ConvertFrom-Json) }
+        else { $r.Code -eq 0 -and $c.Expect -cin $r.Lines -and 'prefix=ghcr.io/owner-x/mon-app' -cin $r.Lines -and (($c.Expect -replace '^images=') | ConvertFrom-Json) }
         if ($ok) { Write-Host "images d'une app, $($c.Name) : OK" }
         else { Write-Host "images d'une app, $($c.Name) : attendu $($c.Reason ?? $c.Expect), obtenu (code $($r.Code)) $($r.Out) $($r.Lines -join ' ')" -ForegroundColor Red; $errors++ }
     }

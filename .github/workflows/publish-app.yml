@@ -75,6 +75,7 @@ jobs:
           if [[ -f frontend/package.json ]]; then add front frontend Dockerfile; fi
           solutions=(backend/*.slnx)
           if [[ ${#solutions[@]} -gt 0 ]]; then add back backend Dockerfile; fi
+          [[ ! -f backend/pyproject.toml ]] || fail "backend/pyproject.toml : aucun template ne livre encore d'image pour un back Python"
           if [[ -d backend/db/migrations ]]; then add migrations backend Dockerfile.migrations; fi
           [[ ${#images[@]} -gt 0 ]] || fail "aucune image à construire : ni frontend/package.json, ni backend/*.slnx"
           # Un nom d'image est en minuscules, contrairement à un nom de compte GitHub.

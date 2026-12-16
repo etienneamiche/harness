@@ -73,7 +73,7 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 | `ghcr.io/<propriétaire>/<dépôt>-back` | un `backend/*.slnx` | `backend/Dockerfile` |
 | `ghcr.io/<propriétaire>/<dépôt>-migrations` | `backend/db/migrations/` | `backend/Dockerfile.migrations` |
 
-- **Les Dockerfiles viennent des templates** (`template-react` et `template-dotnet`, v0.6.0 et suivantes). Une brique sans le sien arrête le workflow : l'app partirait sinon en production sans cette image.
+- **Les Dockerfiles viennent des templates** (`template-react` et `template-dotnet`, v0.6.0 et suivantes). Une brique sans le sien arrête le workflow : l'app partirait sinon en production sans cette image. Un back Python est refusé tant qu'aucun template ne livre son image.
 - **Le tag vise un commit de `main`**, la branche de production du gitflow. Une préversion (`v1.4.0-rc.1`) peut aussi viser une branche `release/*`. L'image porte la version sans le `v` (`1.4.0`) ; il n'y a pas d'étiquette `latest`, un déploiement nomme sa version.
 - **Construire, puis pousser, dans des jobs distincts** : la construction exécute le code des dépendances, sans droit d'écriture. Le job d'envoi, qui n'exécute aucun code du dépôt, porte seul `packages: write`. Aucun jeton stocké : c'est le `GITHUB_TOKEN` du workflow.
 - **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
