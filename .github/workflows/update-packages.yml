@@ -127,17 +127,17 @@ jobs:
           # Renovate finit en succès même quand GitHub lui refuse d'ouvrir ses PR : une branche sans PR le révèle.
           branches=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/heads/renovate/" --jq '.[].ref | ltrimstr("refs/heads/")')
           for branch in $branches; do
-            known=$(gh pr list --head "$branch" --state all --json number --jq length)
+            known=$(gh api --method GET "repos/$GH_REPO/pulls" -f state=all -f head="${GH_REPO%%/*}:$branch" --jq length)
             if [[ "$known" -eq 0 ]]; then
               echo "::error::$branch n'a pas de PR. Autoriser GitHub Actions à en ouvrir : Settings, Actions, General, « Allow GitHub Actions to create and approve pull requests »"
               exit 1
             fi
           done
           # Les PR de Renovate seulement, du dépôt lui-même : « renovate/ » est le préfixe de ses branches.
-          prs=$(gh pr list --state open --limit 100 --json number,headRefName,headRefOid,isCrossRepository \
-            --jq '.[] | "\(.number) \(.headRefName) \(.headRefOid) \(.isCrossRepository)"')
-          while read -r number branch commit fork; do
-            [[ "$branch" == renovate/* && "$fork" == false ]] || continue
+          prs=$(gh api --method GET --paginate "repos/$GH_REPO/pulls" -f state=open -f per_page=100 \
+            --jq '.[] | "\(.number) \(.head.ref) \(.head.sha) \(.head.repo.full_name)"')
+          while read -r number branch commit origin; do
+            [[ "$branch" == renovate/* && "$origin" == "$GH_REPO" ]] || continue
             # Une PR inchangée depuis la semaine dernière garde son résultat.
             runs=$(gh run list --workflow checks.yml --commit "$commit" --json databaseId --jq length)
             if [[ "$runs" -gt 0 ]]; then

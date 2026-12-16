@@ -17,6 +17,7 @@
       root    : kind=root, aucun module ;
       libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
+      template : kind=template, aucun module ;
       invalid, invalid2, invalid3 : combinaisons refusées (game sans dotnet,
       python avec dotnet, infra hors du type infra) : Copier doit échouer.
 
@@ -25,8 +26,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3')]
-    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3'),
+    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3')]
+    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3'),
     [switch] $Keep
 )
 
@@ -47,6 +48,7 @@ $scenarios = @{
     root    = @{ Kind = 'root';    Modules = '[]' }
     libs    = @{ Kind = 'libs';    Modules = '["react", "dotnet"]' }
     infra   = @{ Kind = 'infra';   Modules = '["infra"]' }
+    template = @{ Kind = 'template'; Modules = '[]' }
     invalid = @{ Kind = 'app';     Modules = '["react", "game"]'; MustFail = 'game s''utilise avec dotnet et react' }
     invalid2 = @{ Kind = 'app';    Modules = '["react", "dotnet", "python"]'; MustFail = 'un seul backend' }
     invalid3 = @{ Kind = 'app';    Modules = '["infra"]'; MustFail = 'réservé au dépôt d''infrastructure' }
@@ -398,7 +400,7 @@ function Test-CheckBricks([string] $Dir) {
 }
 
 # L'étape « dispatch » de update-packages.yml, jouée par bash avec un gh simulé : les branches de Renovate
-# (FAKE_BRANCHES), celles qui ont une PR (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les commits déjà contrôlés
+# (FAKE_BRANCHES), celles qui ont une PR, ouverte ou non (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les commits déjà contrôlés
 # (FAKE_RUNS).
 function Test-PackageDispatch([string] $Dir) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
@@ -409,10 +411,12 @@ gh() {
   local all=" $* " value
   case "$1 $2" in
     "api --paginate") printf '%s\n' $FAKE_BRANCHES ;;
-    "pr list")
-      if [[ "$all" == *" --head "* ]]; then
-        value="${all#* --head }"; value="${value%% *}"
-        if [[ " $FAKE_KNOWN " == *" $value "* ]]; then echo 1; else echo 0; fi
+    "api --method")
+      if [[ "$all" == *" head=o:"* ]]; then
+        # Sans state=all, GitHub ne rend que les PR ouvertes.
+        value="${all#* head=o:}"; value="${value%% *}"
+        if [[ "$all" == *" state=all "* && " $FAKE_KNOWN " == *" $value "* ]]; then echo 1
+        elif [[ "$FAKE_PRS" == *" $value "* ]]; then echo 1; else echo 0; fi
       else
         printf '%s\n' "$FAKE_PRS"
       fi ;;
@@ -424,7 +428,7 @@ gh() {
 }
 '@
     [IO.File]::WriteAllText($script, $fakeGh.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'dispatch' 'update-packages.yml'))
-    $pr = { param($Number, $Branch, $Commit, $Fork = $false) "$Number $Branch $Commit $("$Fork".ToLower())" }
+    $pr = { param($Number, $Branch, $Commit, $Origin = 'o/app') "$Number $Branch $Commit $Origin" }
     $both = (& $pr 4 'renovate/non-major' 'aaa'), (& $pr 5 'renovate/react-20.x' 'bbb')
     $names = 'renovate/non-major renovate/react-20.x'
     $cases = @(
@@ -432,7 +436,7 @@ gh() {
         @{ Name = 'PR déjà contrôlée'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa'; Launch = , 'renovate/react-20.x' }
         @{ Name = 'aucune mise à jour'; Branches = ''; Known = ''; Prs = @(); Launch = @() }
         @{ Name = 'PR d''une autre branche ou d''un fork'; Branches = ''; Known = ''; Launch = @()
-            Prs = (& $pr 6 'feature/1-x' 'ccc'), (& $pr 7 'renovate/non-major' 'ddd' $true) }
+            Prs = (& $pr 6 'feature/1-x' 'ccc'), (& $pr 7 'renovate/non-major' 'ddd' 'autre/app') }
         @{ Name = 'branche dont la PR est fermée'; Branches = $names; Known = $names; Prs = @(); Launch = @() }
         @{ Name = 'ouverture des PR refusée par GitHub'; Branches = $names; Known = ''; Prs = @(); Launch = @(); Reason = 'Allow GitHub Actions to create and approve pull requests' }
     )
@@ -452,7 +456,8 @@ gh() {
     $errors
 }
 
-# La configuration commune de Renovate, dans update-packages.yml : du JSON valide, et des expressions qui lisent
+# La configuration commune de Renovate, dans update-packages.yml : du JSON valide, les règles promises (délai, sauf
+# pour libs ; versions majeures hors du groupe ; pas de fusion automatique), et des expressions qui lisent
 # les fichiers de paquets d'un template Copier sans prendre le nom du projet, un script ou une plage pour un paquet.
 function Test-RenovateConfig {
     $yaml = Get-Content (Join-Path $repo '.github' 'workflows' 'update-packages.yml') -Raw
@@ -473,9 +478,15 @@ function Test-RenovateConfig {
         }
     }
     $expected = '@marblestudio/ui@^0.2.0', 'react@19.2.0', 'pnpm@10.34.9', 'Shouldly@4.3.0'
-    $ok = -not $config.automerge -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
+    $rule = { param($Match) $config.packageRules | Where-Object $Match }
+    $libs = & $rule { '@marblestudio/**' -in $_.matchPackageNames -and 'MarbleStudio.**' -in $_.matchPackageNames }
+    $group = & $rule { $_.groupName }
+    $policy = -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
+        $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
+        @($group).Count -eq 1 -and 'major' -notin $group.matchUpdateTypes
+    $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
     if ($ok) { Write-Host 'configuration de Renovate : OK'; return 0 }
-    Write-Host "configuration de Renovate : obtenu $($found -join ' ')" -ForegroundColor Red
+    Write-Host "configuration de Renovate : règles $($policy ? 'OK' : 'fausses'), paquets lus : $($found -join ' ')" -ForegroundColor Red
     1
 }
 
@@ -620,10 +631,15 @@ foreach ($name in $Scenario) {
 
     # La mise à jour des paquets et ses contrôles : libs, un template, ou une app qui a un front React ou un back .NET.
     $hasPackages = $hasImages -or $k -in 'libs', 'template'
-    foreach ($file in @(@{ Name = 'packages.yml'; Uses = 'update-packages.yml' }, @{ Name = 'checks.yml'; Uses = 'check-repo.yml' })) {
+    foreach ($file in @(
+        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
+        @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = , 'contents: read' }
+    )) {
         $path = Join-Path $dest '.github' 'workflows' $file.Name
         $content = (Test-Path $path) ? (Get-Content $path -Raw) : ''
-        $ok = $hasPackages ? ($content -match "uses: etienneamiche/harness/\.github/workflows/$([regex]::Escape($file.Uses))@(main|v\d+\.\d+\.\d+)\r?\n") : (-not (Test-Path $path))
+        # Les droits de l'appelant : il en manque un, et GitHub refuse de démarrer le workflow réutilisable.
+        $rights = [regex]::Matches($content, '(?m)^      ([a-z-]+: (?:read|write))\r?$') | ForEach-Object { $_.Groups[1].Value }
+        $ok = $hasPackages ? (($rights -join '|') -ceq ($file.Rights -join '|') -and $content -match "uses: etienneamiche/harness/\.github/workflows/$([regex]::Escape($file.Uses))@(main|v\d+\.\d+\.\d+)\r?\n") : (-not (Test-Path $path))
         if ($ok) { Write-Host "$($file.Name) $($hasPackages ? 'posé' : 'absent') : OK" }
         else { Write-Host "$($file.Name) $($hasPackages ? 'absent ou mal rendu' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
     }
