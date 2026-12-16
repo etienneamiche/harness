@@ -92,8 +92,8 @@ Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module 
 - **Une PR pour toutes les versions mineures et les correctifs, une par version majeure**, cinq ouvertes au plus. Jamais de fusion automatique : une PR se relit et se fusionne comme une autre.
 - **Trois jours de délai** après la parution d'une version, pour laisser le temps de retirer un paquet piégé. Les paquets de `libs` (`@marblestudio/*`, `MarbleStudio.*`) n'attendent pas.
 - **Une PR de Renovate n'a pas d'issue** : son titre de fusion porte le numéro de la PR, `chore(deps): update minor and patch updates (#42)`.
-- **Aucun jeton stocké** : Renovate tourne dans le workflow du dépôt, avec son `GITHUB_TOKEN`. GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande : `packages.yml` lance donc `checks.yml` lui-même. Un commit ajouté ensuite à la branche se contrôle en relançant `checks.yml` sur elle.
-- **Les contrôles exécutent du code de paquets nouveaux** : en lecture seule, sans secret.
+- **Aucun jeton stocké** : Renovate tourne dans le workflow du dépôt, avec son `GITHUB_TOKEN`. GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande : `packages.yml` lance donc `checks.yml` lui-même, et `checks.yml` pose son résultat sur la PR (statut `checks`), où GitHub ne l'afficherait pas sinon. Un commit ajouté ensuite à la branche se contrôle en relançant `checks.yml` sur elle.
+- **Les contrôles exécutent du code de paquets nouveaux** : en lecture seule, sans secret. Le job qui pose le résultat, seul à écrire, n'exécute aucun code du dépôt.
 - **Les templates Copier** sont couverts : leurs `package.json.jinja` et `Directory.Packages.props.jinja` sont lus par expressions régulières.
 - **La configuration est commune**, dans `update-packages.yml` : elle suit la version du harness. Un dépôt l'ajuste, s'il le faut, par un `renovate.json` à sa racine.
 - Les images de base, les actions GitHub et les charts viendront en phase 10 de `services`. La version de l'image de Renovate, figée par son empreinte, se monte à la main.

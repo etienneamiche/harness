@@ -399,6 +399,31 @@ function Test-CheckBricks([string] $Dir) {
     $errors
 }
 
+# L'étape « report » de check-repo.yml, jouée par bash avec un gh simulé : l'état posé sur le commit selon le
+# résultat des jobs.
+function Test-CheckReport([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'report.sh'
+    [IO.File]::WriteAllText($script, "gh() { echo `"gh `$*`" >> `"`$GH_LOG`"; }`n" + (Get-WorkflowStepScript 'report' 'check-repo.yml'))
+    $cases = @(
+        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success' }
+        @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure' }
+        @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure' }
+        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'gh.log'
+        Set-Content $log ''
+        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
+        $calls = @(Get-Content $log | Where-Object { $_ })
+        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks ")
+        if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
+        else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
 # L'étape « dispatch » de update-packages.yml, jouée par bash avec un gh simulé : les branches de Renovate
 # (FAKE_BRANCHES), celles qui ont une PR, ouverte ou non (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les commits déjà contrôlés
 # (FAKE_RUNS).
@@ -625,6 +650,7 @@ foreach ($name in $Scenario) {
         if (Test-AppResolve (Join-Path $work 'app-resolve')) { $failed++ }
         if (Test-AppPush (Join-Path $work 'app-push')) { $failed++ }
         if (Test-CheckBricks (Join-Path $work 'check-bricks')) { $failed++ }
+        if (Test-CheckReport (Join-Path $work 'check-report')) { $failed++ }
         if (Test-PackageDispatch (Join-Path $work 'package-dispatch')) { $failed++ }
         if (Test-RenovateConfig) { $failed++ }
     }
@@ -633,7 +659,7 @@ foreach ($name in $Scenario) {
     $hasPackages = $hasImages -or $k -in 'libs', 'template'
     foreach ($file in @(
         @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
-        @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = , 'contents: read' }
+        @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
     )) {
         $path = Join-Path $dest '.github' 'workflows' $file.Name
         $content = (Test-Path $path) ? (Get-Content $path -Raw) : ''

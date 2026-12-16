@@ -3,7 +3,7 @@
 # appelant : aucun jeton stocké, aucun service tiers n'accède au dépôt.
 #
 # GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande (`workflow_dispatch`) : le
-# second job lance donc `checks.yml` sur chaque branche de Renovate. Le résultat s'affiche sur la PR.
+# second job lance donc `checks.yml` sur chaque branche de Renovate, qui pose son résultat sur la PR.
 name: update-packages
 
 on:
@@ -48,7 +48,7 @@ jobs:
               "automerge": false,
               "prHourlyLimit": 0,
               "prConcurrentLimit": 5,
-              "prHeader": "Mise à jour automatique des paquets. À fusionner comme toute PR, après revue ; son résultat de tests est dans les *checks* (`checks.yml`).",
+              "prHeader": "Mise à jour automatique des paquets. À fusionner comme toute PR, après revue ; le statut `checks` donne le résultat des tests.",
               "packageRules": [
                 {
                   "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
