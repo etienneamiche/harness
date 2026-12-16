@@ -10,7 +10,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 - Suite de test : les étapes de `publish-app.yml`, `update-packages.yml` et `check-repo.yml` sont jouées par bash (docker et gh simulés), et la configuration de Renovate est relue.
 
 ### Modifié
-- **Conventions, « Une PR = une issue »** (#130) : une PR de mise à jour des paquets, ouverte par Renovate, n'a pas d'issue ; son titre de fusion porte le numéro de la PR.
+- **Conventions et guide de revue, « Une PR = une issue »** (#130) : une PR de mise à jour des paquets, ouverte par Renovate, n'a pas d'issue ; son titre de fusion porte le numéro de la PR.
 
 ## [0.6.8] - 2026-12-12
 
