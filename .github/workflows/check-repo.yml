@@ -1,0 +1,171 @@
+# Contrôle un dépôt à un commit donné : workflow réutilisable, appelé par le `checks.yml` que le harness pose.
+# `update-packages.yml` le lance sur chaque branche de Renovate ; il se lance aussi à la main, sur toute branche.
+#
+# Les contrôles se déduisent du dépôt : `scripts/test.ps1` pour un template, sinon le front (frontend/ ou node/) et
+# le back (backend/ ou dotnet/). Ils exécutent le code des dépendances : lecture seule, aucun secret.
+name: check-repo
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Contrôles à lancer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      template: ${{ steps.bricks.outputs.template }}
+      node: ${{ steps.bricks.outputs.node }}
+      dotnet: ${{ steps.bricks.outputs.dotnet }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: bricks
+        name: Trouver les briques
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          template='' node='' dotnet=''
+          if [[ -f copier.yml ]]; then
+            [[ -f scripts/test.ps1 ]] || { echo "::error::template sans scripts/test.ps1"; exit 1; }
+            template=true
+          else
+            for dir in frontend node; do if [[ -f "$dir/package.json" ]]; then node="$dir"; fi; done
+            for dir in backend dotnet; do solutions=("$dir"/*.slnx); if [[ ${#solutions[@]} -gt 0 ]]; then dotnet="$dir"; fi; done
+            [[ -n "$node$dotnet" ]] || { echo "::error::rien à contrôler : ni template, ni front, ni back"; exit 1; }
+          fi
+          {
+            echo "template=$template"
+            echo "node=$node"
+            echo "dotnet=$dotnet"
+          } >> "$GITHUB_OUTPUT"
+
+  node:
+    name: Front et paquets npm
+    needs: resolve
+    if: needs.resolve.outputs.node != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.resolve.outputs.node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ needs.resolve.outputs.node }}/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ needs.resolve.outputs.node }}/.node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Régénérer le client de l'API
+        run: if [[ -f orval.config.ts ]]; then pnpm api:generate; fi
+      - name: Vérifier les fichiers générés
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::des fichiers générés ne sont plus à jour : les régénérer sur cette branche et les commiter"
+            exit 1
+          fi
+
+  dotnet:
+    name: Back et paquets NuGet
+    needs: resolve
+    if: needs.resolve.outputs.dotnet != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.resolve.outputs.dotnet }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ needs.resolve.outputs.dotnet }}/global.json
+      - name: Build et format
+        run: |
+          set -euo pipefail
+          solution=$(ls ./*.slnx)
+          dotnet build "$solution"
+          dotnet format "$solution" --verify-no-changes
+      # La base des tests d'intégration, <base>_test : celle que scripts/db.ps1 recrée sur le poste.
+      - name: Préparer la base de test
+        run: |
+          set -euo pipefail
+          if [[ -f compose.yaml ]]; then
+            database=$(docker compose config --format json | jq -r '.services.db.environment.POSTGRES_DB')
+            pwsh -NoProfile -File ../scripts/db.ps1 reset -Database "${database}_test"
+          fi
+      - name: Tests
+        run: |
+          set -euo pipefail
+          dotnet test --solution "$(ls ./*.slnx)" --no-build
+      - name: Vérifier les fichiers générés
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::des fichiers générés ne sont plus à jour : les régénérer sur cette branche et les commiter"
+            exit 1
+          fi
+
+  template:
+    name: Template
+    needs: resolve
+    if: needs.resolve.outputs.template == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      # scripts/test.ps1 lit le harness, et template-react le back de template-dotnet, dans les dossiers voisins.
+      # Copier a besoin de l'historique et des tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ${{ github.event.repository.name }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/harness
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event.repository.name != 'template-dotnet'
+        with:
+          repository: ${{ github.repository_owner }}/template-dotnet
+          persist-credentials: false
+          fetch-depth: 0
+          path: template-dotnet
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: template-dotnet/template/global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      # pnpm prend lui-même la version que déclare le package.json du projet généré.
+      - name: Installer Copier et pnpm
+        run: |
+          pipx install copier==9.19.1
+          npm install --global pnpm@10.34.9
+      - name: Lancer les tests du template
+        shell: pwsh
+        working-directory: ${{ github.event.repository.name }}
+        run: ./scripts/test.ps1

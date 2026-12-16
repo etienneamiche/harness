@@ -1,0 +1,19 @@
+{%- set c = _copier_answers._commit or '' -%}
+{%- set parts = c[1:].split('.') -%}
+{%- set is_release = c.startswith('v') and parts | length == 3 and (parts | select('ne', '') | list | length == 3) and c[1:].replace('.', '').isdigit() -%}
+{%- set harness_ref = c if is_release else 'main' -%}
+# Contrôle ce dépôt (lint, types, build, tests) sur une branche. Lancé par packages.yml sur chaque PR de mise à jour
+# des paquets, ou à la main (onglet Actions).
+# Fichier géré par le harness. Les contrôles vivent dans le workflow réutilisable du harness, épinglé sur sa version.
+name: checks
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@{{ harness_ref }}
+    permissions:
+      contents: read
