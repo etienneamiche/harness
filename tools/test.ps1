@@ -17,6 +17,7 @@
       root    : kind=root, aucun module ;
       libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
+      template : kind=template, aucun module ;
       invalid, invalid2, invalid3 : combinaisons refusées (game sans dotnet,
       python avec dotnet, infra hors du type infra) : Copier doit échouer.
 
@@ -25,8 +26,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3')]
-    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'invalid', 'invalid2', 'invalid3'),
+    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3')]
+    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3'),
     [switch] $Keep
 )
 
@@ -47,6 +48,7 @@ $scenarios = @{
     root    = @{ Kind = 'root';    Modules = '[]' }
     libs    = @{ Kind = 'libs';    Modules = '["react", "dotnet"]' }
     infra   = @{ Kind = 'infra';   Modules = '["infra"]' }
+    template = @{ Kind = 'template'; Modules = '[]' }
     invalid = @{ Kind = 'app';     Modules = '["react", "game"]'; MustFail = 'game s''utilise avec dotnet et react' }
     invalid2 = @{ Kind = 'app';    Modules = '["react", "dotnet", "python"]'; MustFail = 'un seul backend' }
     invalid3 = @{ Kind = 'app';    Modules = '["infra"]'; MustFail = 'réservé au dépôt d''infrastructure' }
@@ -370,6 +372,157 @@ docker() {
     $errors
 }
 
+# L'étape « bricks » de check-repo.yml, jouée par bash : les contrôles déduits du contenu du dépôt.
+function Test-CheckBricks([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'bricks.sh'
+    [IO.File]::WriteAllText($script, (Get-WorkflowStepScript 'bricks' 'check-repo.yml'))
+    $cases = @(
+        @{ Name = 'app front et back'; Expect = 'template= node=frontend dotnet=backend'; Files = 'frontend/package.json', 'backend/App.slnx' }
+        @{ Name = 'front seul'; Expect = 'template= node=frontend dotnet='; Files = , 'frontend/package.json' }
+        @{ Name = 'back seul'; Expect = 'template= node= dotnet=backend'; Files = , 'backend/App.slnx' }
+        @{ Name = 'libs'; Expect = 'template= node=node dotnet=dotnet'; Files = 'node/package.json', 'dotnet/Libs.slnx' }
+        @{ Name = 'template'; Expect = 'template=true node= dotnet='; Files = 'copier.yml', 'scripts/test.ps1' }
+        @{ Name = 'template sans tests'; Reason = 'template sans scripts/test.ps1'; Files = , 'copier.yml' }
+        @{ Name = 'dépôt sans brique'; Reason = 'rien à contrôler'; Files = , 'README.md' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $app = Join-Path $Dir 'app'
+        if (Test-Path $app) { Remove-Item $app -Recurse -Force }
+        foreach ($file in $c.Files) { New-Item -ItemType File -Force (Join-Path $app $file) | Out-Null }
+        $r = Invoke-WorkflowStep $script $Dir @{} $app
+        $ok = $c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0 -and ($r.Lines -join ' ') -ceq $c.Expect)
+        if ($ok) { Write-Host "contrôles d'un dépôt, $($c.Name) : OK" }
+        else { Write-Host "contrôles d'un dépôt, $($c.Name) : attendu $($c.Reason ?? $c.Expect), obtenu (code $($r.Code)) $($r.Out) $($r.Lines -join ' ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
+# L'étape « report » de check-repo.yml, jouée par bash avec un gh simulé : l'état posé sur le commit selon le
+# résultat des jobs.
+function Test-CheckReport([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'report.sh'
+    [IO.File]::WriteAllText($script, "gh() { echo `"gh `$*`" >> `"`$GH_LOG`"; }`n" + (Get-WorkflowStepScript 'report' 'check-repo.yml'))
+    $cases = @(
+        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success' }
+        @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure' }
+        @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure' }
+        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'gh.log'
+        Set-Content $log ''
+        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
+        $calls = @(Get-Content $log | Where-Object { $_ })
+        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks ")
+        if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
+        else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
+    }
+    # Le job attend tous les autres, même en échec : un contrôle oublié dans needs donnerait un faux vert.
+    $yaml = (Get-Content (Join-Path $repo '.github' 'workflows' 'check-repo.yml') -Raw).Replace("`r`n", "`n")
+    $jobs = [regex]::Matches($yaml.Substring($yaml.IndexOf("`njobs:")), '(?m)^  ([a-z][a-z0-9_-]*):$') | ForEach-Object { $_.Groups[1].Value }
+    $report = [regex]::Match($yaml, '(?ms)^  report:\n.*?^    steps:').Value
+    $needs = [regex]::Match($report, '(?m)^    needs: \[(.+)\]$').Groups[1].Value -split ', '
+    $others = @($jobs | Where-Object { $_ -ne 'report' } | Sort-Object)
+    if ($others.Count -and ($others -join ' ') -ceq (($needs | Sort-Object) -join ' ') -and $report -match '(?m)^    if: always\(\)$') { Write-Host 'résultat des contrôles, tous les jobs attendus : OK' }
+    else { Write-Host "résultat des contrôles : report attend « $needs », jobs du workflow « $others », ou if: always() manque" -ForegroundColor Red; $errors++ }
+    $errors
+}
+
+# L'étape « dispatch » de update-packages.yml, jouée par bash avec un gh simulé : les branches de Renovate
+# (FAKE_BRANCHES), celles qui ont une PR, ouverte ou non (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les commits déjà contrôlés
+# (FAKE_RUNS).
+function Test-PackageDispatch([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'dispatch.sh'
+    $fakeGh = @'
+gh() {
+  echo "gh $*" >> "$GH_LOG"
+  local all=" $* " value
+  case "$1 $2" in
+    "api --paginate") printf '%s\n' $FAKE_BRANCHES ;;
+    "api --method")
+      if [[ "$all" == *" head=o:"* ]]; then
+        # Sans state=all, GitHub ne rend que les PR ouvertes.
+        value="${all#* head=o:}"; value="${value%% *}"
+        if [[ "$all" == *" state=all "* && " $FAKE_KNOWN " == *" $value "* ]]; then echo 1
+        elif [[ "$FAKE_PRS" == *" $value "* ]]; then echo 1; else echo 0; fi
+      else
+        printf '%s\n' "$FAKE_PRS"
+      fi ;;
+    "run list")
+      value="${all#* --commit }"; value="${value%% *}"
+      if [[ " $FAKE_RUNS " == *" $value "* ]]; then echo 1; else echo 0; fi ;;
+  esac
+  return 0
+}
+'@
+    [IO.File]::WriteAllText($script, $fakeGh.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'dispatch' 'update-packages.yml'))
+    $pr = { param($Number, $Branch, $Commit, $Origin = 'o/app') "$Number $Branch $Commit $Origin" }
+    $both = (& $pr 4 'renovate/non-major' 'aaa'), (& $pr 5 'renovate/react-20.x' 'bbb')
+    $names = 'renovate/non-major renovate/react-20.x'
+    $cases = @(
+        @{ Name = 'deux PR nouvelles'; Branches = $names; Known = $names; Prs = $both; Launch = 'renovate/non-major', 'renovate/react-20.x' }
+        @{ Name = 'PR déjà contrôlée'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa'; Launch = , 'renovate/react-20.x' }
+        @{ Name = 'aucune mise à jour'; Branches = ''; Known = ''; Prs = @(); Launch = @() }
+        @{ Name = 'PR d''une autre branche ou d''un fork'; Branches = ''; Known = ''; Launch = @()
+            Prs = (& $pr 6 'feature/1-x' 'ccc'), (& $pr 7 'renovate/non-major' 'ddd' 'autre/app') }
+        @{ Name = 'branche dont la PR est fermée'; Branches = $names; Known = $names; Prs = @(); Launch = @() }
+        @{ Name = 'ouverture des PR refusée par GitHub'; Branches = $names; Known = ''; Prs = @(); Launch = @(); Reason = 'Allow GitHub Actions to create and approve pull requests' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'gh.log'
+        Set-Content $log ''
+        $r = Invoke-WorkflowStep $script $Dir @{
+            GH_REPO = 'o/app'; GH_LOG = $log.Replace('\', '/'); FAKE_BRANCHES = $c.Branches; FAKE_KNOWN = $c.Known
+            FAKE_PRS = ($c.Prs -join "`n"); FAKE_RUNS = ($c.Runs ?? '')
+        }
+        $launched = @(Get-Content $log | Where-Object { $_ -like 'gh workflow run *' } | ForEach-Object { $_ -replace '^gh workflow run checks\.yml --ref ' })
+        $ok = ($launched -join '|') -ceq ($c.Launch -join '|') -and ($c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0))
+        if ($ok) { Write-Host "contrôles des PR de Renovate, $($c.Name) : OK" }
+        else { Write-Host "contrôles des PR de Renovate, $($c.Name) : obtenu (code $($r.Code)) $($r.Out) / lancés : $($launched -join ' ; ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
+# La configuration commune de Renovate, dans update-packages.yml : du JSON valide, les règles promises (délai, sauf
+# pour libs ; versions majeures hors du groupe ; pas de fusion automatique), et des expressions qui lisent
+# les fichiers de paquets d'un template Copier sans prendre le nom du projet, un script ou une plage pour un paquet.
+function Test-RenovateConfig {
+    $yaml = Get-Content (Join-Path $repo '.github' 'workflows' 'update-packages.yml') -Raw
+    $config = ([regex]::Match($yaml, '(?s)RENOVATE_CONFIG: \|\r?\n(.*?)\r?\n        run: \|').Groups[1].Value) | ConvertFrom-Json
+    $ignored = @($config.packageRules | Where-Object { $_.enabled -eq $false -and 'custom.regex' -in $_.matchManagers } | ForEach-Object { $_.matchPackageNames })
+    $samples = @{
+        npm   = @(
+            '  "name": "{{ project_name }}",', '  "version": "0.1.0",', '  "packageManager": "pnpm@10.34.9",', '    "dev": "vite --port {{ port }}",',
+            '    "@marblestudio/ui": "^0.2.0",{% if auth != ''none'' %}', '    "react": "19.2.0"'
+        ) -join "`n"
+        nuget = '    <PackageVersion Include="Shouldly" Version="4.3.0" />{% if postgres %}'
+    }
+    $found = foreach ($manager in $config.customManagers) {
+        foreach ($pattern in $manager.matchStrings) {
+            foreach ($m in [regex]::Matches($samples[$manager.datasourceTemplate], $pattern)) {
+                if ($m.Groups['depName'].Value -notin $ignored) { "$($m.Groups['depName'])@$($m.Groups['currentValue'])" }
+            }
+        }
+    }
+    $expected = '@marblestudio/ui@^0.2.0', 'react@19.2.0', 'pnpm@10.34.9', 'Shouldly@4.3.0'
+    $rule = { param($Match) $config.packageRules | Where-Object $Match }
+    $libs = & $rule { '@marblestudio/**' -in $_.matchPackageNames -and 'MarbleStudio.**' -in $_.matchPackageNames }
+    $group = & $rule { $_.groupName }
+    $policy = -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
+        $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
+        @($group).Count -eq 1 -and 'major' -notin $group.matchUpdateTypes
+    $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
+    if ($ok) { Write-Host 'configuration de Renovate : OK'; return 0 }
+    Write-Host "configuration de Renovate : règles $($policy ? 'OK' : 'fausses'), paquets lus : $($found -join ' ')" -ForegroundColor Red
+    1
+}
+
 # scripts/db.ps1 et le passage de launch.ps1 par lui, joués dans un projet généré avec un docker et un
 # dotnet simulés (scripts PowerShell placés en tête du PATH). FAKE_TABLES liste les tables que psql
 # renvoie, FAKE_CONFIG remplace la config compose, FAKE_FAIL fait échouer (code 3, avec un message sur
@@ -504,6 +657,25 @@ foreach ($name in $Scenario) {
     if ($name -eq 'dotnet') {
         if (Test-AppResolve (Join-Path $work 'app-resolve')) { $failed++ }
         if (Test-AppPush (Join-Path $work 'app-push')) { $failed++ }
+        if (Test-CheckBricks (Join-Path $work 'check-bricks')) { $failed++ }
+        if (Test-CheckReport (Join-Path $work 'check-report')) { $failed++ }
+        if (Test-PackageDispatch (Join-Path $work 'package-dispatch')) { $failed++ }
+        if (Test-RenovateConfig) { $failed++ }
+    }
+
+    # La mise à jour des paquets et ses contrôles : libs, un template, ou une app qui a un front React ou un back .NET.
+    $hasPackages = $hasImages -or $k -in 'libs', 'template'
+    foreach ($file in @(
+        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
+        @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
+    )) {
+        $path = Join-Path $dest '.github' 'workflows' $file.Name
+        $content = (Test-Path $path) ? (Get-Content $path -Raw) : ''
+        # Les droits de l'appelant : il en manque un, et GitHub refuse de démarrer le workflow réutilisable.
+        $rights = [regex]::Matches($content, '(?m)^      ([a-z-]+: (?:read|write))\r?$') | ForEach-Object { $_.Groups[1].Value }
+        $ok = $hasPackages ? (($rights -join '|') -ceq ($file.Rights -join '|') -and $content -match "uses: etienneamiche/harness/\.github/workflows/$([regex]::Escape($file.Uses))@(main|v\d+\.\d+\.\d+)\r?\n") : (-not (Test-Path $path))
+        if ($ok) { Write-Host "$($file.Name) $($hasPackages ? 'posé' : 'absent') : OK" }
+        else { Write-Host "$($file.Name) $($hasPackages ? 'absent ou mal rendu' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
     }
 
     # Le workflow de publication n'existe que dans libs. Il appelle le workflow réutilisable du
@@ -521,7 +693,7 @@ foreach ($name in $Scenario) {
         if (Test-PackageResolve (Join-Path $work 'package-resolve')) { $failed++ }
         if (Test-ImagePush (Join-Path $work 'image-push')) { $failed++ }
     }
-    elseif ((Test-Path $publish) -or (-not $hasImages -and (Test-Path (Join-Path $dest '.github' 'workflows')))) {
+    elseif ((Test-Path $publish) -or (-not $hasPackages -and (Test-Path (Join-Path $dest '.github' 'workflows')))) {
         Write-Host "workflow posé à tort (kind=$k)" -ForegroundColor Red; $failed++
     }
 

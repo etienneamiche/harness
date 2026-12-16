@@ -57,6 +57,13 @@ app_images:
   default: "{{ kind in ['app', 'game', 'sandbox'] and ('react' in modules or 'dotnet' in modules) }}"
   when: false
 
+# Déduite aussi : un dépôt qui a des paquets npm ou NuGet, mis à jour et contrôlés par la CI. Ce sont aussi les seuls
+# dépôts qui reçoivent des workflows.
+package_updates:
+  type: bool
+  default: "{{ kind in ['libs', 'template'] or app_images }}"
+  when: false
+
 hook_profile:
   type: str
   help: Sévérité des hooks
