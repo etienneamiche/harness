@@ -6,7 +6,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ### Ajouté
 - **Images des apps** (#128) : à chaque tag `vX.Y.Z`, une app construit ses images (front, back, migrations) et les pousse, privées, sur GHCR. Le workflow réutilisable `publish-app.yml` les déduit des Dockerfiles des templates (v0.6.0 et suivantes), refuse un tag posé hors de `main` (ou de `release/*` pour une préversion) et ne remplace jamais une version publiée ; un envoi interrompu se reprend. Le harness pose `.github/workflows/images.yml` dans les apps, jeux et bacs à sable qui ont le module `react` ou `dotnet`.
-- Suite de test : les étapes de `publish-app.yml` sont jouées par bash (tag et branche, images déduites des briques, envoi avec un docker simulé).
+- **Mise à jour hebdomadaire des paquets npm et NuGet** (#130) : chaque lundi, Renovate ouvre une PR pour les versions mineures et les correctifs, et une par version majeure, trois jours après leur parution (sans délai pour les paquets de `libs`), puis les contrôles du dépôt tournent sur chaque PR. Jamais de fusion automatique, aucun jeton stocké. Le harness pose `packages.yml` et `checks.yml` dans `libs`, les templates, et les apps, jeux et bacs à sable qui ont le module `react` ou `dotnet` ; ils appellent `update-packages.yml` et `check-repo.yml`. **À la mise à jour** : cocher « Allow GitHub Actions to create and approve pull requests » dans les réglages Actions du dépôt.
+- Suite de test : les étapes de `publish-app.yml`, `update-packages.yml` et `check-repo.yml` sont jouées par bash (docker et gh simulés), et la configuration de Renovate est relue.
+
+### Modifié
+- **Conventions, « Une PR = une issue »** (#130) : une PR de mise à jour des paquets, ouverte par Renovate, n'a pas d'issue ; son titre de fusion porte le numéro de la PR.
 
 ## [0.6.8] - 2026-12-12
 

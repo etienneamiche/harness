@@ -52,7 +52,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 .claude/settings.json        modèle, permissions, hooks, plugins, claudeMdExcludes
 .claude/agents/              8 subagents à modèle imposé
 .claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
-.github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets)
+.github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets), workflows/packages.yml et checks.yml dans libs, un template ou une app (mise à jour des paquets)
 .harness/
   agents/core.md             conventions communes
   harness.json               configuration des règles, selon le type de dépôt
@@ -79,6 +79,26 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 - **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
 - **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
 - **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
+
+## Mettre à jour les paquets npm et NuGet
+
+Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le harness pose deux workflows, épinglés sur la version du harness installée :
+
+| Fichier | Quand | Appelle |
+|---|---|---|
+| `.github/workflows/packages.yml` | chaque lundi, ou à la main | [`update-packages.yml`](.github/workflows/update-packages.yml) : Renovate ouvre les PR, puis leurs contrôles sont lancés |
+| `.github/workflows/checks.yml` | lancé par `packages.yml` sur chaque PR, ou à la main | [`check-repo.yml`](.github/workflows/check-repo.yml) : lint, types, build et tests, sur la base Postgres de test si l'app en a une ; `scripts/test.ps1` dans un template |
+
+- **Une PR pour toutes les versions mineures et les correctifs, une par version majeure**, cinq ouvertes au plus. Jamais de fusion automatique : une PR se relit et se fusionne comme une autre.
+- **Trois jours de délai** après la parution d'une version, pour laisser le temps de retirer un paquet piégé. Les paquets de `libs` (`@marblestudio/*`, `MarbleStudio.*`) n'attendent pas.
+- **Une PR de Renovate n'a pas d'issue** : son titre de fusion porte le numéro de la PR, `chore(deps): update minor and patch updates (#42)`.
+- **Aucun jeton stocké** : Renovate tourne dans le workflow du dépôt, avec son `GITHUB_TOKEN`. GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande : `packages.yml` lance donc `checks.yml` lui-même. Un commit ajouté ensuite à la branche se contrôle en relançant `checks.yml` sur elle.
+- **Les contrôles exécutent du code de paquets nouveaux** : en lecture seule, sans secret.
+- **Les templates Copier** sont couverts : leurs `package.json.jinja` et `Directory.Packages.props.jinja` sont lus par expressions régulières.
+- **La configuration est commune**, dans `update-packages.yml` : elle suit la version du harness. Un dépôt l'ajuste, s'il le faut, par un `renovate.json` à sa racine.
+- Les images de base, les actions GitHub et les charts viendront en phase 10 de `services`. La version de l'image de Renovate, figée par son empreinte, se monte à la main.
+
+**À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit.
 
 ## Publier les paquets de `libs`
 
