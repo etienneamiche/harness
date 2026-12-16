@@ -166,6 +166,7 @@ jobs:
           pipx install copier==9.19.1
           npm install --global pnpm@10.34.9
       - name: Lancer les tests du template
-        shell: pwsh
         working-directory: ${{ github.event.repository.name }}
-        run: ./scripts/test.ps1
+        # Comme sur le poste : lancé par « shell: pwsh », le script rendrait le code de sa dernière commande, un
+        # refus attendu de Copier.
+        run: pwsh -NoProfile -File scripts/test.ps1
