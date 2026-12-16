@@ -52,7 +52,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 .claude/settings.json        modèle, permissions, hooks, plugins, claudeMdExcludes
 .claude/agents/              8 subagents à modèle imposé
 .claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
-.github/                     modèles d'issue (feature, bug) et de PR ; dans libs, workflows/publish.yml (publication des paquets)
+.github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets)
 .harness/
   agents/core.md             conventions communes
   harness.json               configuration des règles, selon le type de dépôt
@@ -62,6 +62,23 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
   tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project)
   tests/                     autotests Pester des hooks
 ```
+
+## Construire les images d'une app
+
+Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le harness pose `.github/workflows/images.yml`. À chaque tag `vX.Y.Z`, il appelle le workflow réutilisable [`publish-app.yml`](.github/workflows/publish-app.yml) de ce dépôt, épinglé sur la version du harness installée (`main` pour une version de développement).
+
+| Image | Construite quand l'app a | Depuis |
+|---|---|---|
+| `ghcr.io/<propriétaire>/<dépôt>-front` | `frontend/package.json` | `frontend/Dockerfile` |
+| `ghcr.io/<propriétaire>/<dépôt>-back` | un `backend/*.slnx` | `backend/Dockerfile` |
+| `ghcr.io/<propriétaire>/<dépôt>-migrations` | `backend/db/migrations/` | `backend/Dockerfile.migrations` |
+
+- **Les Dockerfiles viennent des templates** (`template-react` et `template-dotnet`, v0.6.0 et suivantes). Une brique sans le sien arrête le workflow : l'app partirait sinon en production sans cette image.
+- **Le tag vise un commit de `main`**, la branche de production du gitflow. Une préversion (`v1.4.0-rc.1`) peut aussi viser une branche `release/*`. L'image porte la version sans le `v` (`1.4.0`) ; il n'y a pas d'étiquette `latest`, un déploiement nomme sa version.
+- **Construire, puis pousser, dans des jobs distincts** : la construction exécute le code des dépendances, sans droit d'écriture. Le job d'envoi, qui n'exécute aucun code du dépôt, porte seul `packages: write`. Aucun jeton stocké : c'est le `GITHUB_TOKEN` du workflow.
+- **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
+- **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
+- **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
 
 ## Publier les paquets de `libs`
 

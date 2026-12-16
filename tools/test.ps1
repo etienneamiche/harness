@@ -13,7 +13,7 @@
     Scénarios à générer (par défaut : tous) :
       sandbox : kind=sandbox, modules react + dotnet + game ;
       python  : kind=app, modules react + python ;
-      dotnet  : kind=app, module dotnet seul (archi « .NET seul ») ;
+      dotnet  : kind=app, module dotnet seul (archi « .NET seul ») ; workflow des images des apps, joué par bash ;
       root    : kind=root, aucun module ;
       libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
@@ -52,13 +52,13 @@ $scenarios = @{
     invalid3 = @{ Kind = 'app';    Modules = '["infra"]'; MustFail = 'réservé au dépôt d''infrastructure' }
 }
 
-# Script `run` d'une étape de publish-libs.yml, repérée par son id, sans son indentation YAML.
-function Get-WorkflowStepScript([string] $Id) {
-    $lines = Get-Content (Join-Path $repo '.github' 'workflows' 'publish-libs.yml')
+# Script `run` d'une étape d'un workflow réutilisable, repérée par son id, sans son indentation YAML.
+function Get-WorkflowStepScript([string] $Id, [string] $Workflow = 'publish-libs.yml') {
+    $lines = Get-Content (Join-Path $repo '.github' 'workflows' $Workflow)
     $i = 0
     while ($i -lt $lines.Count -and $lines[$i] -notmatch "^\s*- id: $([regex]::Escape($Id))\s*$") { $i++ }
     while ($i -lt $lines.Count -and $lines[$i] -notmatch '^\s*run: \|\s*$') { $i++ }
-    if ($i -ge $lines.Count) { throw "étape « $Id » sans script dans publish-libs.yml" }
+    if ($i -ge $lines.Count) { throw "étape « $Id » sans script dans $Workflow" }
     $indent = $null
     $body = foreach ($line in $lines[($i + 1)..($lines.Count - 1)]) {
         if ($line.Trim() -eq '') { ''; continue }
@@ -238,6 +238,137 @@ docker() {
     $errors
 }
 
+# Joue un script d'étape par bash, avec ces variables d'environnement, depuis un dossier. Rend le code, la sortie
+# et les lignes écrites dans GITHUB_OUTPUT.
+function Invoke-WorkflowStep([string] $Script, [string] $Dir, [hashtable] $Env, [string] $Folder = $Dir) {
+    $output = Join-Path $Dir 'output.txt'
+    Set-Content $output ''
+    $all = $Env + @{ GITHUB_OUTPUT = $output.Replace('\', '/'); GITHUB_STEP_SUMMARY = (Join-Path $Dir 'summary.txt').Replace('\', '/') }
+    foreach ($key in $all.Keys) { [Environment]::SetEnvironmentVariable($key, $all[$key]) }
+    Push-Location $Folder
+    try { $out = & (Get-Bash) $Script.Replace('\', '/') 2>&1 | Out-String; $code = $LASTEXITCODE }
+    finally { Pop-Location; foreach ($key in $all.Keys) { [Environment]::SetEnvironmentVariable($key, $null) } }
+    @{ Code = $code; Out = $out; Lines = @(Get-Content $output | Where-Object { $_ }) }
+}
+
+# Les étapes « version » et « images » de publish-app.yml, jouées par bash sur des dépôts jetables : forme du tag,
+# commit de main ou d'une branche release/*, puis images déduites des briques présentes.
+function Test-AppResolve([string] $Dir) {
+    $repoDir = Join-Path $Dir 'repo'
+    New-Item -ItemType Directory -Force $repoDir | Out-Null
+    $version = Join-Path $Dir 'version.sh'
+    $images = Join-Path $Dir 'images.sh'
+    [IO.File]::WriteAllText($version, (Get-WorkflowStepScript 'version' 'publish-app.yml'))
+    [IO.File]::WriteAllText($images, (Get-WorkflowStepScript 'images' 'publish-app.yml'))
+    $git = '-C', $repoDir, '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+        '-c', 'user.name=harness-test', '-c', 'user.email=harness-test@example.invalid'
+    git init -q -b main $repoDir
+    git @git commit -q --allow-empty -m main
+    git @git update-ref refs/remotes/origin/main HEAD
+    git @git switch -q -c release
+    git @git commit -q --allow-empty -m release
+    git @git switch -q -c work
+    git @git commit -q --allow-empty -m work
+    $errors = 0
+    $cases = @(
+        @{ Name = 'version, commit de main'; Tag = 'v1.4.0'; Ref = 'main'; Expect = 'version=1.4.0' }
+        @{ Name = 'préversion, commit de main'; Tag = 'v1.4.0-rc.1'; Ref = 'main'; Expect = 'version=1.4.0-rc.1' }
+        @{ Name = 'préversion, branche release/*'; Tag = 'v1.4.0-rc.1'; Ref = 'release'; Release = $true; Expect = 'version=1.4.0-rc.1' }
+        @{ Name = 'version, branche release/*'; Tag = 'v1.4.0'; Ref = 'release'; Release = $true; Reason = 'absent de « main » :' }
+        @{ Name = 'préversion, branche de travail'; Tag = 'v1.4.0-rc.1'; Ref = 'work'; Release = $true; Reason = 'des branches « release/* »' }
+        @{ Name = 'préversion sans branche release/*'; Tag = 'v1.4.0-rc.1'; Ref = 'work'; Reason = 'des branches « release/* »' }
+        @{ Name = 'tag incomplet'; Tag = 'v1.4'; Ref = 'main'; Reason = 'forme attendue vX.Y.Z' }
+        @{ Name = 'lancé sur une branche'; Tag = 'main'; Type = 'branch'; Ref = 'main'; Reason = 'se lance sur un tag' }
+        @{ Name = 'dépôt sans main'; Tag = 'v1.4.0'; Ref = 'main'; NoMain = $true; Reason = 'branche « main » absente' }
+    )
+    foreach ($c in $cases) {
+        git @git switch -q --detach $c.Ref
+        if ($c.Release) { git @git update-ref refs/remotes/origin/release/1.4.0 release }
+        if ($c.NoMain) { git @git update-ref -d refs/remotes/origin/main }
+        $r = Invoke-WorkflowStep $version $Dir @{ TAG = $c.Tag; REF_TYPE = ($c.Type ?? 'tag') } $repoDir
+        if ($c.Release) { git @git update-ref -d refs/remotes/origin/release/1.4.0 }
+        $ok = $c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0 -and $c.Expect -in $r.Lines)
+        if ($ok) { Write-Host "tag d'une app, $($c.Name) : OK" }
+        else { Write-Host "tag d'une app, $($c.Name) : attendu $($c.Reason ?? $c.Expect), obtenu (code $($r.Code)) $($r.Out) $($r.Lines -join ' ')" -ForegroundColor Red; $errors++ }
+    }
+    $front = '{"name":"front","context":"frontend","file":"frontend/Dockerfile"}'
+    $back = '{"name":"back","context":"backend","file":"backend/Dockerfile"}'
+    $migrations = '{"name":"migrations","context":"backend","file":"backend/Dockerfile.migrations"}'
+    $cases = @(
+        @{ Name = 'front, back et base'; Expect = "images=[$front,$back,$migrations]"
+            Files = 'frontend/package.json', 'frontend/Dockerfile', 'backend/App.slnx', 'backend/Dockerfile', 'backend/Dockerfile.migrations', 'backend/db/migrations/0001.sql' }
+        @{ Name = 'front seul'; Expect = "images=[$front]"; Files = 'frontend/package.json', 'frontend/Dockerfile' }
+        @{ Name = 'back seul'; Expect = "images=[$back]"; Files = 'backend/App.slnx', 'backend/Dockerfile' }
+        @{ Name = 'front sans Dockerfile'; Reason = 'frontend/Dockerfile absent'; Files = , 'frontend/package.json' }
+        @{ Name = 'base sans image des migrations'; Reason = 'backend/Dockerfile.migrations absent'; Files = 'backend/App.slnx', 'backend/Dockerfile', 'backend/db/migrations/0001.sql' }
+        @{ Name = 'aucune brique'; Reason = 'aucune image à construire'; Files = , 'README.md' }
+    )
+    foreach ($c in $cases) {
+        $app = Join-Path $Dir 'app'
+        if (Test-Path $app) { Remove-Item $app -Recurse -Force }
+        foreach ($file in $c.Files) { New-Item -ItemType File -Force (Join-Path $app $file) | Out-Null }
+        $r = Invoke-WorkflowStep $images $Dir @{ VERSION = '1.4.0'; REPOSITORY = 'Owner-X/mon-app' } $app
+        $ok = if ($c.Reason) { $r.Code -ne 0 -and $r.Out.Contains($c.Reason) }
+        else { $r.Code -eq 0 -and $c.Expect -in $r.Lines -and 'prefix=ghcr.io/owner-x/mon-app' -in $r.Lines -and (($c.Expect -replace '^images=') | ConvertFrom-Json) }
+        if ($ok) { Write-Host "images d'une app, $($c.Name) : OK" }
+        else { Write-Host "images d'une app, $($c.Name) : attendu $($c.Reason ?? $c.Expect), obtenu (code $($r.Code)) $($r.Out) $($r.Lines -join ' ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
+# L'étape « push » de publish-app.yml, jouée par bash avec un docker simulé. FAKE_PUBLISHED liste les images déjà
+# sur GHCR, sous la forme image=commit ; « error » à la place du commit simule une réponse inattendue.
+function Test-AppPush([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'push.sh'
+    $fakeDocker = @'
+docker() {
+  echo "docker $*" >> "$DOCKER_LOG"
+  local image="${*: -1}" entry commit=''
+  for entry in $FAKE_PUBLISHED; do [[ "${entry%%=*}" == "$image" ]] && commit="${entry#*=}"; done
+  case "$1 ${2:-}" in
+    "manifest inspect")
+      [[ "$commit" != error ]] || { echo "unauthorized: authentication required" >&2; return 1; }
+      [[ -n "$commit" ]] || { echo "manifest unknown" >&2; return 1; }
+      echo '{"schemaVersion":2}' ;;
+    "image inspect") if [[ "$3" == --format ]]; then echo "$commit"; fi ;;
+    "load "*|"login "*) cat > /dev/null ;;
+  esac
+  return 0
+}
+'@
+    [IO.File]::WriteAllText($script, $fakeDocker.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'push' 'publish-app.yml'))
+    $archives = (Join-Path $Dir 'archives').Replace('\', '/')
+    $none = (Join-Path $Dir 'empty').Replace('\', '/')
+    New-Item -ItemType Directory -Force $archives, $none | Out-Null
+    foreach ($n in 'back', 'front') { & (Get-Bash) -c "echo image | gzip > '$archives/$n.tar.gz'" }
+    $back, $front = 'ghcr.io/o/app-back:1.4.0', 'ghcr.io/o/app-front:1.4.0'
+    $cases = @(
+        @{ Name = 'version nouvelle'; Published = ''; Push = $back, $front }
+        @{ Name = 'envoi repris'; Published = "$back=abc"; Push = , $front }
+        @{ Name = 'tout déjà publié par ce commit'; Published = "$back=abc $front=abc"; Push = @() }
+        @{ Name = 'version prise par un autre commit'; Published = "$front=def"; Reason = 'construite depuis le commit « def »' }
+        @{ Name = 'réponse de GHCR inattendue'; Published = "$front=error"; Reason = 'n''a pas pu dire' }
+        @{ Name = 'aucune archive'; Archives = $none; Reason = 'aucune archive'; NoLogin = $true }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'docker.log'
+        Set-Content $log ''
+        $r = Invoke-WorkflowStep $script $Dir @{
+            PREFIX = 'ghcr.io/o/app'; VERSION = '1.4.0'; REVISION = 'abc'; ACTOR = 'bot'; GITHUB_TOKEN = 'jeton-de-test'
+            ARCHIVES = ($c.Archives ?? $archives); FAKE_PUBLISHED = $c.Published; DOCKER_LOG = $log.Replace('\', '/')
+        }
+        $calls = @(Get-Content $log | Where-Object { $_ })
+        $pushes = @($calls | Where-Object { $_ -like 'docker push *' } | ForEach-Object { $_ -replace '^docker push ' })
+        $closed = $c.NoLogin ? (-not $calls) : ($calls[-1] -eq 'docker logout ghcr.io')
+        $ok = $closed -and ($c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason) -and -not $pushes) : ($r.Code -eq 0 -and (($pushes -join '|') -eq ($c.Push -join '|'))))
+        if ($ok) { Write-Host "envoi des images d'une app, $($c.Name) : OK" }
+        else { Write-Host "envoi des images d'une app, $($c.Name) : obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
 # scripts/db.ps1 et le passage de launch.ps1 par lui, joués dans un projet généré avec un docker et un
 # dotnet simulés (scripts PowerShell placés en tête du PATH). FAKE_TABLES liste les tables que psql
 # renvoie, FAKE_CONFIG remplace la config compose, FAKE_FAIL fait échouer (code 3, avec un message sur
@@ -362,6 +493,18 @@ foreach ($name in $Scenario) {
     else { Write-Host "scripts/db.ps1 $($hasDb ? 'manquant' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
     if ($name -eq 'dotnet' -and (Test-DbScript $dest (Join-Path $work 'db-script'))) { $failed++ }
 
+    # Le workflow des images n'existe que dans une app, un jeu ou le bac à sable qui a un front React ou un back .NET.
+    $images = Join-Path $dest '.github' 'workflows' 'images.yml'
+    $hasImages = $k -in 'app', 'game', 'sandbox' -and ($s.Modules -match '"(react|dotnet)"')
+    $content = (Test-Path $images) ? (Get-Content $images -Raw) : ''
+    $ok = $hasImages ? ($content -match 'uses: etienneamiche/harness/\.github/workflows/publish-app\.yml@(main|v\d+\.\d+\.\d+)\r?\n' -and $content.Contains('packages: write')) : (-not (Test-Path $images))
+    if ($ok) { Write-Host "workflow des images $($hasImages ? 'posé' : 'absent') : OK" }
+    else { Write-Host "workflow des images $($hasImages ? 'absent ou mal rendu' : 'posé à tort') (kind=$k)" -ForegroundColor Red; $failed++ }
+    if ($name -eq 'dotnet') {
+        if (Test-AppResolve (Join-Path $work 'app-resolve')) { $failed++ }
+        if (Test-AppPush (Join-Path $work 'app-push')) { $failed++ }
+    }
+
     # Le workflow de publication n'existe que dans libs. Il appelle le workflow réutilisable du
     # harness, épinglé sur la version installée (main pour une version de développement), et
     # garde l'expression GitHub intacte (le rendu Jinja ne doit pas la consommer).
@@ -377,8 +520,8 @@ foreach ($name in $Scenario) {
         if (Test-PackageResolve (Join-Path $work 'package-resolve')) { $failed++ }
         if (Test-ImagePush (Join-Path $work 'image-push')) { $failed++ }
     }
-    elseif (Test-Path (Join-Path $dest '.github' 'workflows')) {
-        Write-Host "workflow posé hors de libs (kind=$k)" -ForegroundColor Red; $failed++
+    elseif ((Test-Path $publish) -or (-not $hasImages -and (Test-Path (Join-Path $dest '.github' 'workflows')))) {
+        Write-Host "workflow posé à tort (kind=$k)" -ForegroundColor Red; $failed++
     }
 
     # Un projet tout juste généré doit se commiter : le hook pre-commit (gitleaks) ne doit

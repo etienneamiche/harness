@@ -1,0 +1,185 @@
+# Construit les images d'une app et les pousse sur GHCR : workflow réutilisable, appelé par le `images.yml` que le
+# harness pose dans une app. Le tag `vX.Y.Z` donne la version de toutes les images ; il vise un commit de `main`,
+# ou d'une branche `release/*` pour une préversion (`v1.4.0-rc.1`).
+#
+# Les images se déduisent des Dockerfiles des templates : frontend/Dockerfile, backend/Dockerfile et
+# backend/Dockerfile.migrations. Leur construction exécute le code des dépendances : elle tourne sans droit
+# d'écriture. L'envoi, avec le GITHUB_TOKEN du dépôt appelant, porte seul `packages: write` et n'exécute aucun code
+# du dépôt. Le tag n'est jamais interpolé dans un script.
+name: publish-app
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Version et images du tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.images.outputs.version }}
+      images: ${{ steps.images.outputs.images }}
+      prefix: ${{ steps.images.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Tout l'historique, toutes les branches : le contrôle ci-dessous en a besoin.
+          fetch-depth: 0
+      - id: version
+        name: Vérifier le tag et sa branche
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$REF_TYPE" == tag ]] || fail "le workflow se lance sur un tag, pas sur « $REF_TYPE »"
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] \
+            || fail "tag « $TAG » : forme attendue vX.Y.Z, par exemple v1.4.0 ou v1.4.0-rc.1"
+          version="${BASH_REMATCH[1]}"
+          git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null || fail "branche « main » absente du dépôt"
+          branches=(refs/remotes/origin/main)
+          expected='« main »'
+          if [[ "$version" == *-* ]]; then
+            mapfile -t releases < <(git for-each-ref --format='%(refname)' refs/remotes/origin/release/)
+            branches+=("${releases[@]}")
+            expected='« main » et des branches « release/* »'
+          fi
+          found=''
+          for branch in "${branches[@]}"; do
+            if git merge-base --is-ancestor HEAD "$branch"; then found=1; fi
+          done
+          [[ -n "$found" ]] || fail "le tag « $TAG » vise un commit absent de $expected : fusionner d'abord, puis taguer ce commit-là"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: images
+        name: Trouver les images de l'app
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          shopt -s nullglob
+          images=()
+          # Une brique sans Dockerfile partirait en production sans son image, sans rien signaler : c'est un refus.
+          add() {
+            [[ -f "$2/$3" ]] || fail "$2/$3 absent : mettre à jour le template de la brique (v0.6.0 ou plus)"
+            images+=("{\"name\":\"$1\",\"context\":\"$2\",\"file\":\"$2/$3\"}")
+          }
+          if [[ -f frontend/package.json ]]; then add front frontend Dockerfile; fi
+          solutions=(backend/*.slnx)
+          if [[ ${#solutions[@]} -gt 0 ]]; then add back backend Dockerfile; fi
+          if [[ -d backend/db/migrations ]]; then add migrations backend Dockerfile.migrations; fi
+          [[ ${#images[@]} -gt 0 ]] || fail "aucune image à construire : ni frontend/package.json, ni backend/*.slnx"
+          # Un nom d'image est en minuscules, contrairement à un nom de compte GitHub.
+          prefix="ghcr.io/${REPOSITORY,,}"
+          list=$(IFS=,; echo "[${images[*]}]")
+          {
+            echo "version=$VERSION"
+            echo "prefix=$prefix"
+            echo "images=$list"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, images : $list" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Construction (${{ matrix.image.name }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.resolve.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: build
+        name: Construire l'image
+        shell: bash
+        env:
+          IMAGE: ${{ needs.resolve.outputs.prefix }}-${{ matrix.image.name }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          CONTEXT: ${{ matrix.image.context }}
+          FILE: ${{ matrix.image.file }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REVISION: ${{ github.sha }}
+          ARCHIVE: ${{ runner.temp }}/${{ matrix.image.name }}.tar.gz
+        run: |
+          set -euo pipefail
+          docker build --file "$FILE" --tag "$IMAGE:$VERSION" \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$REVISION" "$CONTEXT"
+          docker save "$IMAGE:$VERSION" | gzip > "$ARCHIVE"
+      # Un jour de conservation : les artefacts d'un dépôt privé comptent dans le quota du compte.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.image.name }}
+          path: ${{ runner.temp }}/${{ matrix.image.name }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Envoi sur GHCR
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    # Seul job qui écrit dans GHCR : il n'exécute aucun code du dépôt ni de ses dépendances.
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/images
+      - id: push
+        name: Pousser les images
+        shell: bash
+        env:
+          PREFIX: ${{ needs.resolve.outputs.prefix }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          REVISION: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ARCHIVES: ${{ runner.temp }}/images
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          shopt -s nullglob
+          archives=("$ARCHIVES"/*.tar.gz)
+          [[ ${#archives[@]} -gt 0 ]] || fail "aucune archive d'image reçue"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          trap 'docker logout ghcr.io > /dev/null' EXIT
+          # Une version publiée ne se remplace jamais. Toutes les images sont contrôlées avant le premier envoi ;
+          # celle que ce même commit a déjà poussée est gardée, pour reprendre un envoi interrompu.
+          # Seule une réponse « manifeste inconnu » autorise l'envoi ; toute autre erreur l'arrête.
+          missing=()
+          for archive in "${archives[@]}"; do
+            image="$PREFIX-$(basename "$archive" .tar.gz):$VERSION"
+            if answer=$(docker manifest inspect "$image" 2>&1); then
+              docker pull --quiet "$image" > /dev/null
+              published=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")
+              [[ "$published" == "$REVISION" ]] \
+                || fail "$image existe déjà sur GHCR, construite depuis le commit « $published » : prendre une nouvelle version"
+              echo "$image : déjà publiée par ce commit" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            case "$answer" in
+              *"manifest unknown"*|*"no such manifest"*) missing+=("$archive") ;;
+              *) fail "GHCR n'a pas pu dire si $image existe : $answer" ;;
+            esac
+          done
+          for archive in "${missing[@]}"; do
+            image="$PREFIX-$(basename "$archive" .tar.gz):$VERSION"
+            gunzip -c "$archive" | docker load
+            docker image inspect "$image" > /dev/null || fail "l'archive ne contient pas $image"
+            docker push "$image"
+            echo "$image : publiée" >> "$GITHUB_STEP_SUMMARY"
+          done

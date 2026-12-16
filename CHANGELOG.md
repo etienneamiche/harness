@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Images des apps** (#128) : à chaque tag `vX.Y.Z`, une app construit ses images (front, back, migrations) et les pousse, privées, sur GHCR. Le workflow réutilisable `publish-app.yml` les déduit des Dockerfiles des templates (v0.6.0 et suivantes), refuse un tag posé hors de `main` (ou de `release/*` pour une préversion) et ne remplace jamais une version publiée ; un envoi interrompu se reprend. Le harness pose `.github/workflows/images.yml` dans les apps, jeux et bacs à sable qui ont le module `react` ou `dotnet`.
+- Suite de test : les étapes de `publish-app.yml` sont jouées par bash (tag et branche, images déduites des briques, envoi avec un docker simulé).
+
 ## [0.6.8] - 2026-12-12
 
 Le lancement groupé d'une app front + back : `scripts/launch.ps1` lance ensemble le front React et le back .NET, et le module `react` régénère le client de l'API quand le back change (`api: openapi` de `template-react`). Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : un projet front + back, qui ne se lançait plus depuis la 0.6.4, se relance par `scripts/launch.ps1`, qui démarre aussi le back (et migre la base si `backend/compose.yaml` existe) : le lancement du front à la main n'est plus nécessaire. Un front lancé seul ne reçoit plus les secrets de dev ; un module hors du harness qui veut les secrets déclare `secrets: true` dans son bloc `launch`.
