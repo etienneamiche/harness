@@ -421,6 +421,14 @@ function Test-CheckReport([string] $Dir) {
         if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
         else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }
+    # Le job attend tous les autres, même en échec : un contrôle oublié dans needs donnerait un faux vert.
+    $yaml = (Get-Content (Join-Path $repo '.github' 'workflows' 'check-repo.yml') -Raw).Replace("`r`n", "`n")
+    $jobs = [regex]::Matches($yaml.Substring($yaml.IndexOf("`njobs:")), '(?m)^  ([a-z][a-z0-9_-]*):$') | ForEach-Object { $_.Groups[1].Value }
+    $report = [regex]::Match($yaml, '(?ms)^  report:\n.*?^    steps:').Value
+    $needs = [regex]::Match($report, '(?m)^    needs: \[(.+)\]$').Groups[1].Value -split ', '
+    $others = @($jobs | Where-Object { $_ -ne 'report' } | Sort-Object)
+    if ($others.Count -and ($others -join ' ') -ceq (($needs | Sort-Object) -join ' ') -and $report -match '(?m)^    if: always\(\)$') { Write-Host 'résultat des contrôles, tous les jobs attendus : OK' }
+    else { Write-Host "résultat des contrôles : report attend « $needs », jobs du workflow « $others », ou if: always() manque" -ForegroundColor Red; $errors++ }
     $errors
 }
 
