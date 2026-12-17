@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Corrigé
+- **Mise à jour des paquets NuGet d'un template** (#134) : Renovate n'en proposait aucune pour `Directory.Packages.props.jinja`, car il lisait chaque version comme un minimum. `libs` et les apps n'étaient pas touchés. La suite de test vérifie ce réglage.
+- **Conventions du module `dotnet`** (#134) : la version du migrateur commun se monte à la main, dans `backend/compose.yaml` et `backend/Dockerfile.migrations` ; Renovate ne met pas encore à jour les images.
+
 ## [0.7.0] - 2026-12-16
 
 La CI minimale des apps : à chaque tag, une app construit ses images et les pousse, privées, sur GHCR ; chaque lundi, Renovate propose les mises à jour des paquets npm et NuGet, contrôlées avant revue. Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : cocher « Allow GitHub Actions to create and approve pull requests » dans les réglages Actions du dépôt, sinon `packages.yml` échoue dès qu'il a une PR à ouvrir. Une app, un jeu ou un bac à sable créé avant la v0.6.0 de `template-react` ou de `template-dotnet` reçoit d'abord leurs Dockerfiles (`update-project.ps1` de `services`), sinon son prochain tag `vX.Y.Z` échoue, sans rien publier. Une app, un jeu ou un bac à sable avec un front React et un back Python voit chacun de ses tags échouer, quelle que soit la version de ses templates, tant qu'aucun template ne livre son image. Un dépôt qui n'est ni `libs`, ni un template, ni une app, un jeu ou un bac à sable avec `react` ou `dotnet`, ne reçoit aucun workflow.
