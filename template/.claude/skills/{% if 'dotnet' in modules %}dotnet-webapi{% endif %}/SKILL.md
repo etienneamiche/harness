@@ -11,7 +11,7 @@ license: MIT
 
 # Endpoint d'API ASP.NET Core
 
-Les conventions du projet (`.harness/modules/dotnet/conventions.md`) priment. Ce skill en est la procédure.
+Les conventions du projet (`.harness/modules/dotnet/conventions.md`, et celles du module `game` dans un jeu) priment. Ce skill en est la procédure.
 
 ## Étape 1 : situer le changement
 
