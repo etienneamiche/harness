@@ -4,6 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Modifié
+- **Conventions du module `dotnet` et skill `dotnet-webapi`** (#138) : ils décrivent les minimal APIs en tranches verticales de `template-dotnet` (ADR 0001 de `services`) à la place des contrôleurs et des couches `Service` et `Dal`. Le mode `forward-auth` énonce ses deux conditions de confiance : la NetworkPolicy, et le middleware sur chaque route de Traefik.
+- **Conventions du module `react`** (#138) : avec `auth`, y compris `forward-auth`, le front contient l'utilisateur courant, les permissions et l'impersonation ; seuls la page de connexion et le jeton sont propres à `oidc`.
+- **Conventions du module `game`** (#138) : les projets `Services` et `Dal` sont propres aux jeux.
+
 ## [0.7.1] - 2026-12-17
 
 Correctif de la 0.7.0 : dans un template, Renovate propose enfin les mises à jour des paquets NuGet. **À la mise à jour** : rien à faire.

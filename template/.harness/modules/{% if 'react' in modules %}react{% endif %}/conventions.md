@@ -16,7 +16,7 @@ Le front est généré selon les options de `template-react`. Ce qui existe dans
 | Option | Valeurs | Conséquence |
 |---|---|---|
 | `api` | `openapi` · `none` | `openapi` : client généré par Orval + TanStack Query. `none` : ni l'un ni l'autre ; les données locales vont dans un store Zustand persisté (`localStorage`) |
-| `auth` | `none` · `forward-auth` · `oidc` | `forward-auth` : Traefik exige une session Authentik avant de servir l'app, **aucun code d'auth dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
+| `auth` | `none` · `forward-auth` · `oidc` | La même valeur que le back ; exige `api: openapi`. Avec l'une ou l'autre : utilisateur courant, permissions et impersonation dans `src/app/auth/`. `forward-auth` : Traefik exige une session Authentik avant de servir l'app, donc **ni page de connexion ni jeton dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
 | `google` | oui / non | Avec `oidc` : bouton « Se connecter avec Google », qui passe par Authentik. **Aucune clé Google dans l'app** |
 | `realtime` | `none` · `signalr` | Client SignalR typé dans `src/realtime/`. Exige un backend .NET |
 
@@ -38,6 +38,7 @@ frontend/src/
 ├── realtime/           connexion SignalR, contrats générés, store (option realtime)
 ├── shared/             ui/ (composants propres à l'app), lib/, hooks/
 ├── i18n/fr/            un fichier JSON par feature
+├── permissions.ts      permissions de l'app, les mêmes que le back (option auth)
 └── config.ts           lecture et validation de /config.js
 ```
 
@@ -91,10 +92,10 @@ frontend/src/
 - **Les contrats (méthodes et messages du hub) sont générés depuis le C#** : jamais écrits à la main des deux côtés.
 - Les messages reçus alimentent un **store Zustand** ; les composants lisent ce store.
 
-## Utilisateur et impersonation (`auth: oidc`)
+## Utilisateur et impersonation (`auth: forward-auth` ou `oidc`)
 
 - L'utilisateur courant et ses **permissions** viennent du backend (`GET /api/me`), pas d'une lecture du jeton dans le front. L'interface masque ce que l'utilisateur ne peut pas faire ; l'API le refuse de toute façon.
-- **« Naviguer en tant que… »** : visible seulement avec la permission `Users.Impersonate`. Le choix d'un utilisateur ajoute l'en-tête `X-Impersonate-User` à chaque appel d'API (dans le client généré, via son intercepteur), et un **bandeau permanent** indique « Vous naviguez en tant que X » avec un bouton pour revenir à soi.
+- **« Naviguer en tant que… »** : visible seulement avec la permission `Users.Impersonate`. Le choix d'un utilisateur ajoute l'en-tête `X-Impersonate-User` à chaque appel d'API (par `apiFetch`, dont se sert le client généré), et un **bandeau permanent** indique « Vous naviguez en tant que X » avec un bouton pour revenir à soi.
 
 ## Erreurs
 
