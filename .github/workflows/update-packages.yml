@@ -36,7 +36,8 @@ jobs:
           # - globalExtends, et non extends : Renovate applique extends après le reste, et les groupes du préréglage
           #   l'emporteraient sur le nôtre.
           # - Les fichiers .jinja des templates ne sont ni du JSON ni du XML valides : lus par expressions régulières.
-          #   rangeStrategy bump pour NuGet : une version exacte y compte sinon comme un minimum, jamais dépassé.
+          #   semver-coerced pour NuGet : avec ses propres règles, « 11.0.0 » veut dire « au moins 11.0.0 », et Renovate
+          #   se croit à jour quelle que soit la dernière version.
           # - @types/node suit la version de Node du dépôt, pas la dernière parue.
           RENOVATE_CONFIG: |
             {
@@ -65,11 +66,6 @@ jobs:
                   "enabled": false
                 },
                 {
-                  "matchManagers": ["custom.regex"],
-                  "matchDatasources": ["nuget"],
-                  "rangeStrategy": "bump"
-                },
-                {
                   "description": "the version field of a package.json.jinja, not a package",
                   "matchManagers": ["custom.regex"],
                   "matchPackageNames": ["version"],
@@ -96,7 +92,8 @@ jobs:
                   "description": "NuGet packages of a Copier template",
                   "managerFilePatterns": ["/(^|/)Directory\\.Packages\\.props\\.jinja$/"],
                   "matchStrings": ["<PackageVersion Include=\"(?<depName>[^\"]+)\" Version=\"(?<currentValue>[^\"]+)\""],
-                  "datasourceTemplate": "nuget"
+                  "datasourceTemplate": "nuget",
+                  "versioningTemplate": "semver-coerced"
                 }
               ]
             }

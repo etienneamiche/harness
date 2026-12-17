@@ -514,7 +514,9 @@ function Test-RenovateConfig {
     $rule = { param($Match) $config.packageRules | Where-Object $Match }
     $libs = & $rule { '@marblestudio/**' -in $_.matchPackageNames -and 'MarbleStudio.**' -in $_.matchPackageNames }
     $group = & $rule { $_.groupName }
-    $policy = -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
+    # Sans lui, une version NuGet compte comme un minimum : aucune mise à jour n'est jamais proposée dans un template.
+    $versioning = @($config.customManagers | Where-Object { $_.datasourceTemplate -eq 'nuget' -and $_.versioningTemplate -ne 'semver-coerced' }).Count -eq 0
+    $policy = $versioning -and -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
         $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
         @($group).Count -eq 1 -and 'major' -notin $group.matchUpdateTypes
     $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
