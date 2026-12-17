@@ -95,7 +95,7 @@ public static class CreateInvoiceHandler
 }
 ```
 
-Le contrôle du doublon donne un 409 lisible, mais deux requêtes simultanées peuvent le passer toutes les deux : **l'unicité se garantit en base**, par un index unique dans une migration.
+Le contrôle du doublon donne un 409 lisible, mais deux requêtes simultanées peuvent le passer toutes les deux : **l'unicité se garantit en base**, par un index unique partiel dans une migration (ici sur `customer`, `WHERE NOT paid`).
 
 ## Étape 5 : la route (`CreateInvoiceEndpoint.cs`)
 
