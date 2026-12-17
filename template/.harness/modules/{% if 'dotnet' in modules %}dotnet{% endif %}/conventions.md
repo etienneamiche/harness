@@ -39,7 +39,7 @@ backend/
 - **Une fonctionnalité = une action** (`Features/Invoices/CreateInvoice/`). Deux actions d'un même sujet sont deux fonctionnalités.
 - **Une fonctionnalité n'importe jamais l'intérieur d'une autre.** Ce qui est partagé monte dans `Shared/`, au deuxième usage réel ; d'ici là, une petite duplication est acceptée.
 - **Pas de contrôleur, pas de médiateur, pas d'interface de service** : la route appelle directement la méthode statique de son handler.
-- **Le garde-fou est le test d'architecture** (NetArchTest, `ArchitectureTests.cs` dans `MyApp.Api.Tests`), car le compilateur n'empêche plus une dépendance interdite. Il vérifie qu'une fonctionnalité ne dépend d'aucune autre, que seuls `Features/` et `Shared/` utilisent `MyApp.Data`, et que `Contracts` ne dépend de rien. Il est obligatoire, et **ne s'affaiblit jamais** pour faire passer un changement.
+- **Le garde-fou est le test d'architecture** (NetArchTest, `ArchitectureTests.cs` dans `MyApp.Api.Tests`), car le compilateur n'empêche plus une dépendance interdite. Il vérifie que chaque type de `Features/` est rangé dans un dossier `<Sujet>/<Action>/`, qu'une fonctionnalité ne dépend d'aucune autre, que seuls `Features/` et `Shared/` utilisent `MyApp.Data`, et que `Contracts` ne dépend ni de `Api` ni de `Data`. Il est obligatoire, et **ne s'affaiblit jamais** pour faire passer un changement.
 
 ## Routes
 
@@ -135,7 +135,7 @@ Deux lignes dans `Program.cs` (`builder.AddMarbleStudioDefaults()`, puis `app.Us
 
 ## Style
 
-- Espaces de noms déclarés sur une ligne, **constructeurs primaires**, classes **`sealed`** par défaut (les analyseurs ne le vérifient que pour les types `internal` : pour les types publics, c'est à la revue), un type par fichier, dossiers = espaces de noms.
+- Espaces de noms déclarés sur une ligne, **constructeurs primaires**, classes **`sealed`** par défaut (les analyseurs ne le vérifient que pour les types `internal` : pour les types publics, c'est à la revue), un type par fichier (sauf `<Action>Request.cs`, qui réunit la requête, la réponse et les types propres à l'action), dossiers = espaces de noms.
 - Méthodes asynchrones suffixées `Async`, `CancellationToken` en dernier paramètre.
 - `dotnet format` et le build (avertissements = erreurs) tournent à chaque fin de tour d'agent, dans `backend/` d'une app et `dotnet/` de `libs`.
 

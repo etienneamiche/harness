@@ -95,6 +95,8 @@ public static class CreateInvoiceHandler
 }
 ```
 
+Le contrôle du doublon donne un 409 lisible, mais deux requêtes simultanées peuvent le passer toutes les deux : **l'unicité se garantit en base**, par un index unique dans une migration.
+
 ## Étape 5 : la route (`CreateInvoiceEndpoint.cs`)
 
 ```csharp
@@ -116,6 +118,8 @@ public static class CreateInvoiceEndpoint
 ```
 
 Puis une ligne dans `Program.cs`, sur le groupe `/api` : `api.MapCreateInvoice();`.
+
+`Location` désigne la route GET de la ressource (`/api/invoices/{id}`, ici une action `GetInvoice`) : la créer avec elle si elle manque.
 
 | Opération | Succès | Erreurs courantes |
 |---|---|---|

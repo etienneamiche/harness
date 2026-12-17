@@ -54,7 +54,7 @@ scripts/       launch.ps1, test.ps1, lint.ps1, build.ps1, et db.ps1 si l'app a u
 
 - **Tout code métier nouveau arrive avec ses tests**, dans la même PR. `auditor` le vérifie avant fusion.
 - **Unitaires** pour la logique métier.
-- **Intégration**, pour une app qui a une base Postgres : contre le **Postgres local** (Docker), recréé et migré à chaque lancement de `scripts/test.ps1`, jamais une base simulée. Les modules Python (SQLite) et les fronts sans backend n'en ont pas.
+- **Intégration**, pour une app qui a une base Postgres : contre le **Postgres local** (Docker), recréé et migré avant chaque série de tests, jamais une base simulée. Les modules Python (SQLite) et les fronts sans backend n'en ont pas.
 - **Composants** : leur comportement, vu par l'utilisateur (rôles, textes, interactions), jamais leur structure interne ni des instantanés.
 - **E2E (Playwright)** limités aux **parcours critiques**, 1 à 5 par app, avec un contrôle d'accessibilité **axe**.
 - **Couverture** : mesurée et affichée, **sans seuil bloquant**. Un test qui n'existe que pour le chiffre est pire que pas de test.
