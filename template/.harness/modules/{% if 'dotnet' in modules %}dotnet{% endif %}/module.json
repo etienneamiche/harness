@@ -1,6 +1,6 @@
 {
   "name": "dotnet",
-  "description": "Backend .NET : Controller → Service → Dal / Clients, database-first + DbUp",
+  "description": "Backend .NET : minimal APIs en tranches verticales, database-first + DbUp",
   "stopChecks": [
     {
       "name": "dotnet format",
