@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.7.1] - 2026-12-17
+
+Correctif de la 0.7.0 : dans un template, Renovate propose enfin les mises à jour des paquets NuGet. **À la mise à jour** : rien à faire.
+
 ### Corrigé
 - **Mise à jour des paquets NuGet d'un template** (#134) : Renovate n'en proposait aucune pour `Directory.Packages.props.jinja`, car il lisait chaque version comme un minimum. `libs` et les apps n'étaient pas touchés. La suite de test vérifie ce réglage.
 - **Conventions du module `dotnet`** (#134) : la version du migrateur commun se monte à la main, dans `backend/compose.yaml` et `backend/Dockerfile.migrations` ; Renovate ne met pas encore à jour les images.
