@@ -141,8 +141,8 @@ if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Comm
         $errors = @(
             foreach ($m in $settings.extraKnownMarketplaces.Values) {
                 $global:LASTEXITCODE = 0
-                $out = claude plugin marketplace add ($m.source.repo ?? $m.source.url) --scope project 2>&1 | Out-String
-                if ($LASTEXITCODE) { $out.Trim() }
+                $out = (claude plugin marketplace add $m.source.repo --scope project 2>&1 | Out-String).Trim()
+                if ($LASTEXITCODE) { $out ? $out : "marketplace $($m.source.repo) refusée" }
             }
             foreach ($p in $missingPlugins) {
                 (claude plugin install $p --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue) | Where-Object outcome -eq 'failed' | ForEach-Object message
@@ -152,6 +152,8 @@ if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Comm
     finally { Pop-Location }
     # Le registre fait foi, pas la réponse de claude.
     $missingPlugins = @(Get-MissingPlugin)
+    # Une panne réseau fait échouer chaque marketplace avec le même message : une seule fois suffit.
+    $errors = @($errors | Where-Object { $_ } | Select-Object -Unique)
     $pluginHint = $errors ? ($errors -join ' ; ') : "toujours absents après l'installation"
 }
 if ($env:HARNESS_SKIP_PLUGINS) { Add-Result 'plugins' 'WARN' 'non vérifiés (HARNESS_SKIP_PLUGINS)' }

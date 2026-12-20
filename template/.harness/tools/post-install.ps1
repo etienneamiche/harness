@@ -63,10 +63,10 @@ if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     $settings = Get-Content (Join-Path $root '.claude' 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
     # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
     foreach ($m in $settings.extraKnownMarketplaces.Values) {
-        $source = $m.source.repo ?? $m.source.url
+        $source = $m.source.repo
         $global:LASTEXITCODE = 0
-        $out = claude plugin marketplace add $source --scope project 2>&1 | Out-String
-        if ($LASTEXITCODE) { Step "marketplace $source : échec ($($out.Trim()))" }
+        $out = (claude plugin marketplace add $source --scope project 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE) { Step "marketplace $source : échec$(if ($out) { " ($out)" })" }
     }
     foreach ($plugin in @($settings.enabledPlugins.Keys)) {
         $result = claude plugin install $plugin --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue
