@@ -1798,6 +1798,19 @@ Describe 'doctor -Fix' {
         foreach ($tool in 'claude', 'codegraph') {
             Set-Content (Join-Path $script:Fake 'bin' "$tool.ps1") "Add-Content '$($script:Calls)' ('$tool ' + (`$args -join ' '))"
         }
+        # FAKE_CLAUDE : `fail` répond comme un échec de claude, `ok` inscrit le plugin dans le registre.
+        Add-Content (Join-Path $script:Fake 'bin' 'claude.ps1') @'
+if ("$($args[0]) $($args[1])" -ne 'plugin install') { return }
+if ($env:FAKE_CLAUDE -eq 'fail') { '{"outcome":"failed","message":"panne simulée"}' }
+if ($env:FAKE_CLAUDE -eq 'ok') {
+    $file = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    $registry = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json -AsHashtable } else { @{ plugins = @{} } }
+    $registry.plugins[$args[2]] = @(@{ scope = 'project'; projectPath = "$PWD" })
+    $registry | ConvertTo-Json -Depth 5 | Set-Content $file
+    '{"outcome":"ok"}'
+}
+'@
         # Une copie du projet, avec un fichier du harness modifié et le bloc de .gitignore retiré.
         function New-ProjectCopy {
             $copy = Join-Path $script:Fake "project-$([guid]::NewGuid())"
@@ -1845,6 +1858,22 @@ Describe 'doctor -Fix' {
     It 'installe les plugins manquants sans HARNESS_SKIP_PLUGINS (le faux claude est bien appelé)' {
         Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null } | Out-Null
         Get-Calls | Where-Object { $_ -match '^claude plugin install \S+ --scope project' } | Should -Not -BeNullOrEmpty
+    }
+    It 'ajoute la marketplace déclarée avant d''installer : un poste neuf ne la connaît pas' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null } | Out-Null
+        $calls = @(Get-Calls)
+        $add = [Array]::IndexOf($calls, 'claude plugin marketplace add DietrichGebert/ponytail --scope project')
+        $install = $calls.IndexOf(@($calls | Where-Object { $_ -like 'claude plugin install ponytail@ponytail *' })[0])
+        $add | Should -BeGreaterOrEqual 0
+        $install | Should -BeGreaterThan $add
+    }
+    It 'relit le registre : un plugin dont l''installation échoue reste un échec, avec sa raison' {
+        $out = Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'fail' }
+        $out | Should -Match 'plugins\s+FAIL'
+        $out | Should -Match 'panne simulée'
+    }
+    It 'signale OK quand les plugins sont bien installés' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'ok' } | Should -Match 'plugins\s+OK'
     }
 }
 

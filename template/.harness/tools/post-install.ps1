@@ -61,6 +61,8 @@ Step '.gitignore à jour'
 if ($env:HARNESS_SKIP_PLUGINS) { $SkipPlugins = $true }
 if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     $settings = Get-Content (Join-Path $root '.claude' 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
+    # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
+    foreach ($m in $settings.extraKnownMarketplaces.Values) { claude plugin marketplace add $m.source.repo --scope project *> $null }
     foreach ($plugin in @($settings.enabledPlugins.Keys)) {
         $result = claude plugin install $plugin --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue
         Step "plugin $plugin : $(if ($result) { $result.outcome } else { 'échec' })"

@@ -55,7 +55,7 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 **Plugins**
 - **FAIL, non installés** : `enabledPlugins` les déclare, mais le doctor ne les trouve pas installés pour ce projet. Il n'y a donc ni diagnostics LSP ni skills de ces plugins.
   - **Cause** : lire le registre du poste, `~/.claude/plugins/installed_plugins.json` (ou `claude plugin list`). Le doctor n'accepte qu'une installation de portée `user`, ou de portée `project` dont le `projectPath` est exactement ce dossier. Un plugin absent du registre n'a jamais été installé sur ce poste (cas d'un nouveau poste). Un plugin présent avec le `projectPath` d'un autre dossier vient d'un projet déplacé, renommé ou cloné ailleurs.
-  - **Correction** sans risque : `-Fix`, qui lance `claude plugin install <plugin> --scope project`. Sans le CLI `claude`, `-Fix` ne peut pas les installer.
+  - **Correction** sans risque : `-Fix`, qui ajoute les marketplaces déclarées dans `settings.json` (`claude plugin marketplace add <dépôt> --scope project`), puis lance `claude plugin install <plugin> --scope project`. S'il échoue encore, le doctor affiche la raison donnée par `claude`. Sans le CLI `claude`, `-Fix` ne peut pas les installer.
   - **Effet de bord** : `claude plugin install` réécrit `.claude/settings.json`, avec le même contenu mais une autre mise en forme et un autre ordre des clés (harness#4). Le doctor suivant voit alors `settings.json` comme un fichier du harness modifié. Voir « Après accord pour `-Fix` ».
 - **WARN `HARNESS_SKIP_PLUGINS`** : la variable d'environnement coupe ce contrôle. Elle est normale sur un banc d'essai, mais pas dans un vrai projet.
 
@@ -81,7 +81,7 @@ Ranger chaque correction dans l'un des trois groupes :
 - **Sans risque**, par `-Fix` : `core.hooksPath`, `.gitignore`, plugins, index codegraph. Le skill les lance après accord. `-Fix` applique **toutes** ces réparations d'un coup. Si l'utilisateur n'en accepte qu'une partie, ne pas lancer `-Fix` : lancer la commande de chacune.
   - `core.hooksPath` : `git config core.hooksPath .harness/githooks` ;
   - `.gitignore` : `pwsh -NoProfile -File .harness/tools/post-install.ps1 -SkipPlugins -SkipManifest` (règle aussi `core.hooksPath`) ;
-  - plugins : `claude plugin install <plugin> --scope project` ;
+  - plugins : `claude plugin marketplace add <dépôt> --scope project` pour chaque marketplace de `extraKnownMarketplaces`, puis `claude plugin install <plugin> --scope project` ;
   - index : `codegraph init`.
 - **À ta main** : restaurer un fichier du harness, installer un outil, mettre à jour le harness, régénérer le manifeste. Le skill donne la commande exacte et ne la lance pas.
 - **Destructrices** : `copier recopy`, et toute commande qui écrase plusieurs fichiers d'un coup. Le skill ne les lance jamais. Il les cite seulement quand rien d'autre ne marche, en disant ce qu'elles écrasent.

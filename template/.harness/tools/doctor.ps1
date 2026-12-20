@@ -121,23 +121,35 @@ if (-not $hasBlock -and $Fix) { & (Join-Path $PSScriptRoot 'post-install.ps1') -
 if ($hasBlock) { Add-Result '.gitignore' 'OK' 'bloc harness présent' } else { Add-Result '.gitignore' 'FAIL' 'bloc harness absent (-Fix)' }
 
 # --- Plugins ----------------------------------------------------------------------
-$registry = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
-$installed = if (Test-Path $registry) { (Get-Content $registry -Raw | ConvertFrom-Json -AsHashtable).plugins } else { @{} }
-$missingPlugins = @(@($settings.enabledPlugins.Keys) | Where-Object {
-    $plugin = $_
-    -not ($installed.ContainsKey($plugin) -and @($installed[$plugin] | Where-Object {
-        $_.scope -eq 'user' -or ($_.projectPath -and [IO.Path]::GetFullPath($_.projectPath) -eq $root)
-    }))
-})
+function Get-MissingPlugin {
+    $registry = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
+    $installed = if (Test-Path $registry) { (Get-Content $registry -Raw | ConvertFrom-Json -AsHashtable).plugins } else { @{} }
+    @($settings.enabledPlugins.Keys) | Where-Object {
+        $plugin = $_
+        -not ($installed.ContainsKey($plugin) -and @($installed[$plugin] | Where-Object {
+            $_.scope -eq 'user' -or ($_.projectPath -and [IO.Path]::GetFullPath($_.projectPath) -eq $root)
+        }))
+    }
+}
+$missingPlugins = @(Get-MissingPlugin)
+$pluginHint = '-Fix'
 # HARNESS_SKIP_PLUGINS vaut aussi pour -Fix : `claude plugin install` réécrit settings.json (harness#4).
 if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     Push-Location $root
-    try { foreach ($p in $missingPlugins) { claude plugin install $p --scope project --json 2>$null | Out-Null } }
+    try {
+        # Un poste neuf ne connaît pas les marketplaces déclarées dans settings.json : sans elles, l'installation échoue.
+        foreach ($m in $settings.extraKnownMarketplaces.Values) { claude plugin marketplace add $m.source.repo --scope project *> $null }
+        $errors = foreach ($p in $missingPlugins) {
+            (claude plugin install $p --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue) | Where-Object outcome -eq 'failed' | ForEach-Object message
+        }
+    }
     finally { Pop-Location }
-    $missingPlugins = @()
+    # Le registre fait foi, pas la réponse de claude.
+    $missingPlugins = @(Get-MissingPlugin)
+    $pluginHint = $errors ? (@($errors) -join ' ; ') : "toujours absents après l'installation"
 }
 if ($env:HARNESS_SKIP_PLUGINS) { Add-Result 'plugins' 'WARN' 'non vérifiés (HARNESS_SKIP_PLUGINS)' }
-elseif ($missingPlugins) { Add-Result 'plugins' 'FAIL' "non installés : $($missingPlugins -join ', ') (-Fix)" }
+elseif ($missingPlugins) { Add-Result 'plugins' 'FAIL' "non installés : $($missingPlugins -join ', ') ($pluginHint)" }
 else { Add-Result 'plugins' 'OK' (@($settings.enabledPlugins.Keys) -join ', ') }
 
 # --- codegraph --------------------------------------------------------------------
