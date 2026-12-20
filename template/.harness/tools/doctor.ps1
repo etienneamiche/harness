@@ -77,6 +77,17 @@ $wired = @($events | Where-Object {
 if ($wired.Count -eq $events.Count) { Add-Result 'hooks Claude Code' 'OK' "$($events.Count) événements branchés" }
 else { Add-Result 'hooks Claude Code' 'FAIL' "non branchés : $(($events | Where-Object { $wired -notcontains $_ }) -join ', ')" }
 
+# Les réglages du poste s'ajoutent à settings.json : ils peuvent couper les hooks, ou une partie des règles.
+$overrides = foreach ($file in (Join-Path $root '.claude' 'settings.local.json'), (Join-Path $HOME '.claude' 'settings.json')) {
+    if (-not (Test-Path $file)) { continue }
+    $local = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable -ErrorAction SilentlyContinue
+    if (-not $local) { continue }
+    $names = @(if ($local.disableAllHooks) { 'disableAllHooks' }) + @('HARNESS_HOOK_PROFILE', 'HARNESS_DISABLED_HOOKS' | Where-Object { $local.env -and $local.env.ContainsKey($_) })
+    if ($names) { "$($names -join ', ') dans $file" }
+}
+if ($overrides) { Add-Result 'garde-fous' 'WARN' "$($overrides -join ' ; ')" }
+else { Add-Result 'garde-fous' 'OK' 'aucun réglage local ne les coupe' }
+
 if ($config.kind -ne 'root') {
     if ($settings.ContainsKey('claudeMdExcludes')) { Add-Result 'claudeMdExcludes' 'OK' 'instructions de la racine exclues' }
     else { Add-Result 'claudeMdExcludes' 'FAIL' 'absent : les instructions de services/ fuiraient dans ce projet' }

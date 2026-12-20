@@ -39,6 +39,11 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 - **Cause** : `git diff -- .claude/settings.json` et `git log --oneline -3 -- .claude/settings.json`. La cause est une modification à la main, ou un conflit mal résolu lors d'une mise à jour du harness. Un `settings.json` seulement reformaté par `claude plugin install` (harness#4) garde ses hooks : ce n'est pas cet écart.
 - **Correction**, à la main : restaurer `settings.json` par Git, comme un fichier du harness modifié. Puis **redémarrer la session Claude Code** : les hooks sont lus à son ouverture.
 
+**Garde-fous** (WARN, réglage local)
+- **Effet** : `disableAllHooks` éteint tous les hooks. `HARNESS_DISABLED_HOOKS` et `HARNESS_HOOK_PROFILE` coupent une partie des règles. Cela vaut pour chaque session, sans que `settings.json` ait changé.
+- **Cause** : `.claude/settings.local.json`, ou `~/.claude/settings.json` qui vaut pour tous les projets du poste. Un agent ne peut pas les modifier avec ses outils d'édition, mais un shell le peut encore (harness#78).
+- **Correction**, à la main : demander à l'utilisateur s'il l'a voulu. Sinon, retirer la ligne, puis **redémarrer la session**.
+
 **`claudeMdExcludes`** (FAIL) : les instructions du dépôt racine `services` s'ajoutent à celles du projet et peuvent les contredire. Même cause et même correction que les hooks.
 
 **Subagents** (FAIL)
