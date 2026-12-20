@@ -132,21 +132,27 @@ function Get-MissingPlugin {
     }
 }
 $missingPlugins = @(Get-MissingPlugin)
-$pluginHint = '-Fix'
+$pluginHint = if (Get-Command claude -ErrorAction SilentlyContinue) { '-Fix' } else { 'CLI claude absent du poste' }
 # HARNESS_SKIP_PLUGINS vaut aussi pour -Fix : `claude plugin install` réécrit settings.json (harness#4).
 if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     Push-Location $root
     try {
         # Un poste neuf ne connaît pas les marketplaces déclarées dans settings.json : sans elles, l'installation échoue.
-        foreach ($m in $settings.extraKnownMarketplaces.Values) { claude plugin marketplace add $m.source.repo --scope project *> $null }
-        $errors = foreach ($p in $missingPlugins) {
-            (claude plugin install $p --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue) | Where-Object outcome -eq 'failed' | ForEach-Object message
-        }
+        $errors = @(
+            foreach ($m in $settings.extraKnownMarketplaces.Values) {
+                $global:LASTEXITCODE = 0
+                $out = claude plugin marketplace add ($m.source.repo ?? $m.source.url) --scope project 2>&1 | Out-String
+                if ($LASTEXITCODE) { $out.Trim() }
+            }
+            foreach ($p in $missingPlugins) {
+                (claude plugin install $p --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue) | Where-Object outcome -eq 'failed' | ForEach-Object message
+            }
+        )
     }
     finally { Pop-Location }
     # Le registre fait foi, pas la réponse de claude.
     $missingPlugins = @(Get-MissingPlugin)
-    $pluginHint = $errors ? (@($errors) -join ' ; ') : "toujours absents après l'installation"
+    $pluginHint = $errors ? ($errors -join ' ; ') : "toujours absents après l'installation"
 }
 if ($env:HARNESS_SKIP_PLUGINS) { Add-Result 'plugins' 'WARN' 'non vérifiés (HARNESS_SKIP_PLUGINS)' }
 elseif ($missingPlugins) { Add-Result 'plugins' 'FAIL' "non installés : $($missingPlugins -join ', ') ($pluginHint)" }

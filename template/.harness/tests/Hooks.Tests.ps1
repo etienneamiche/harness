@@ -1800,6 +1800,7 @@ Describe 'doctor -Fix' {
         }
         # FAKE_CLAUDE : `fail` répond comme un échec de claude, `ok` inscrit le plugin dans le registre.
         Add-Content (Join-Path $script:Fake 'bin' 'claude.ps1') @'
+if ($env:FAKE_CLAUDE -eq 'offline' -and $args[1] -eq 'marketplace') { 'réseau coupé'; exit 1 }
 if ("$($args[0]) $($args[1])" -ne 'plugin install') { return }
 if ($env:FAKE_CLAUDE -eq 'fail') { '{"outcome":"failed","message":"panne simulée"}' }
 if ($env:FAKE_CLAUDE -eq 'ok') {
@@ -1871,6 +1872,18 @@ if ($env:FAKE_CLAUDE -eq 'ok') {
         $out = Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'fail' }
         $out | Should -Match 'plugins\s+FAIL'
         $out | Should -Match 'panne simulée'
+    }
+    It 'donne la raison quand l''ajout d''une marketplace échoue' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'offline' } | Should -Match 'réseau coupé'
+    }
+    It 'post-install ajoute aussi les marketplaces avant d''installer' {
+        $copy = New-ProjectCopy
+        Remove-Item $script:Calls -ErrorAction SilentlyContinue
+        $vars = @{ PATH = (Join-Path $script:Fake 'bin') + [IO.Path]::PathSeparator + $env:PATH; HARNESS_SKIP_PLUGINS = $null }
+        Invoke-WithEnv $vars { pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'post-install.ps1') -SkipManifest *>&1 | Out-Null }
+        $calls = @(Get-Calls | Where-Object { $_ -like 'claude plugin *' })
+        $calls[0] | Should -Be 'claude plugin marketplace add DietrichGebert/ponytail --scope project'
+        $calls | Where-Object { $_ -like 'claude plugin install ponytail@ponytail *' } | Should -Not -BeNullOrEmpty
     }
     It 'signale OK quand les plugins sont bien installés' {
         Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'ok' } | Should -Match 'plugins\s+OK'
