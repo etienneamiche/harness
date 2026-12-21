@@ -1110,6 +1110,9 @@ Describe 'règles d''information' {
     It 'structural-watch ne dit rien pour du code ordinaire' {
         (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root 'frontend/src/features/x/Thing.tsx') })).Decision | Should -Be 'allow'
     }
+    It 'structural-watch ne dit rien pour un script propre au projet' {
+        (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root 'scripts/test.ps1') })).Decision | Should -Be 'allow'
+    }
     It 'stop-checks bloque des numéros de migration en double (module dotnet)' -Skip:(-not $HasDotnet) {
         # Copie jetable du harness dans un dépôt vide : le vrai hook Stop ne tourne jamais sur le
         # projet réel (il lancerait les vérifications des modules, dont des formateurs qui réécrivent).

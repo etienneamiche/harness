@@ -25,9 +25,10 @@ backend/       le back (s'il existe)
 deploy/        Chart.yaml + values.yaml
 docs/          la doc du projet
 docs/adr/      les décisions d'architecture
-scripts/       launch.ps1, test.ps1, lint.ps1, build.ps1, et db.ps1 si l'app a une base
+scripts/       launch.ps1, et db.ps1 si l'app a une base
 ```
 
+- `scripts/test.ps1`, `scripts/lint.ps1` et `scripts/build.ps1` sont facultatifs et propres au projet : le harness ne les livre pas. Un skill s'en sert s'ils existent, et prend sinon les commandes des modules.
 - Les tests suivent l'usage de leur stack : voir les conventions du module.
 - Dossiers et fichiers hors code : `kebab-case`. Dans le code : la convention du langage.
 
