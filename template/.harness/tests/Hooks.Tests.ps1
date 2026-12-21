@@ -742,6 +742,7 @@ Describe 'config-protection' {
     It 'protège <path>' -ForEach @(
         @{ path = '.eslintrc.json' }, @{ path = 'frontend/eslint.config.mjs' }, @{ path = '.editorconfig' },
         @{ path = '.harness/hooks/rules/git-guard.ps1' }, @{ path = '.claude/settings.json' },
+        @{ path = '.claude/settings.local.json' }, @{ path = '../.claude/settings.json' },
         @{ path = '.claude/agents/dev.md' }, @{ path = '.github/workflows/ci.yml' }, @{ path = '.gitignore' }, @{ path = 'CLAUDE.md' },
         @{ path = 'backend/Directory.Build.props' }, @{ path = 'dotnet/Directory.Build.props' }, @{ path = 'frontend/tsconfig.app.json' }, @{ path = 'backend/pyrightconfig.json' }, @{ path = 'backend/ruff.toml' }
     ) { (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'deny' }
@@ -1598,7 +1599,7 @@ Describe 'règles d''information' {
                 $f = New-SecretsCopy
                 try {
                     $key = Join-Path $f.Parent 'test-age.txt'
-                    $recipient = ((age-keygen -o $key 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -like 'age1*' } | Select-Object -First 1)
+                    $recipient = ((age-keygen -pq=false -o $key 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -like 'age1*' } | Select-Object -First 1)
                     $dir = Join-Path $f.Parent 'homelab' 'secrets' 'dev'
                     New-Item -ItemType Directory -Force $dir | Out-Null
                     $file = Join-Path $dir 'demo.sops.yaml'
@@ -1862,6 +1863,20 @@ if ($env:FAKE_CLAUDE -eq 'ok') {
     }
     It 'respecte HARNESS_SKIP_PLUGINS : aucun plugin installé' {
         $script:SkipCalls | Where-Object { $_ -match '^claude plugin install' } | Should -BeNullOrEmpty
+    }
+    It 'signale un réglage local qui coupe les garde-fous : <json>' -ForEach @(
+        @{ json = '{ "env": { "HARNESS_DISABLED_HOOKS": "git-guard" } }'; name = 'HARNESS_DISABLED_HOOKS' }
+        @{ json = '{ "env": { "HARNESS_HOOK_PROFILE": "minimal" } }'; name = 'HARNESS_HOOK_PROFILE' }
+        @{ json = '{ "disableAllHooks": true }'; name = 'disableAllHooks' }
+    ) {
+        $copy = New-ProjectCopy
+        Set-Content (Join-Path $copy '.claude' 'settings.local.json') $json
+        Invoke-DoctorFix $copy @{ HARNESS_SKIP_PLUGINS = '1' } | Should -Match "garde-fous\s+WARN\s+$name"
+    }
+    It 'ne signale pas un réglage local sans effet sur les garde-fous' {
+        $copy = New-ProjectCopy
+        Set-Content (Join-Path $copy '.claude' 'settings.local.json') '{ "permissions": { "allow": ["Bash(ls)"] } }'
+        Invoke-DoctorFix $copy @{ HARNESS_SKIP_PLUGINS = '1' } | Should -Match 'garde-fous\s+OK'
     }
     It 'installe les plugins manquants sans HARNESS_SKIP_PLUGINS (le faux claude est bien appelé)' {
         Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null } | Out-Null
