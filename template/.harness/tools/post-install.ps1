@@ -9,7 +9,7 @@
     Idempotent. Étapes :
       1. hook Git pre-commit (core.hooksPath) ;
       2. bloc géré dans .gitignore ;
-      3. plugins Claude Code du projet (`claude plugin install --scope project`) ;
+      3. plugins Claude Code du projet, après ajout des marketplaces déclarées (`claude plugin install --scope project`) ;
       4. manifeste des fichiers du harness (détection des modifications manuelles).
 
 .PARAMETER SkipPlugins
@@ -61,6 +61,13 @@ Step '.gitignore à jour'
 if ($env:HARNESS_SKIP_PLUGINS) { $SkipPlugins = $true }
 if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     $settings = Get-Content (Join-Path $root '.claude' 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
+    # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
+    foreach ($m in $settings.extraKnownMarketplaces.Values) {
+        $source = $m.source.repo
+        $global:LASTEXITCODE = 0
+        $out = (claude plugin marketplace add $source --scope project 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE) { Step "marketplace $source : échec$(if ($out) { " ($out)" })" }
+    }
     foreach ($plugin in @($settings.enabledPlugins.Keys)) {
         $result = claude plugin install $plugin --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue
         Step "plugin $plugin : $(if ($result) { $result.outcome } else { 'échec' })"

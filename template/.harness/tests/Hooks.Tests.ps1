@@ -1799,6 +1799,20 @@ Describe 'doctor -Fix' {
         foreach ($tool in 'claude', 'codegraph') {
             Set-Content (Join-Path $script:Fake 'bin' "$tool.ps1") "Add-Content '$($script:Calls)' ('$tool ' + (`$args -join ' '))"
         }
+        # FAKE_CLAUDE : `fail` répond comme un échec de claude, `ok` inscrit le plugin dans le registre.
+        Add-Content (Join-Path $script:Fake 'bin' 'claude.ps1') @'
+if ($env:FAKE_CLAUDE -eq 'offline' -and $args[1] -eq 'marketplace') { 'réseau coupé'; exit 1 }
+if ("$($args[0]) $($args[1])" -ne 'plugin install') { return }
+if ($env:FAKE_CLAUDE -eq 'fail') { '{"outcome":"failed","message":"panne simulée"}' }
+if ($env:FAKE_CLAUDE -eq 'ok') {
+    $file = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    $registry = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json -AsHashtable } else { @{ plugins = @{} } }
+    $registry.plugins[$args[2]] = @(@{ scope = 'project'; projectPath = "$PWD" })
+    $registry | ConvertTo-Json -Depth 5 | Set-Content $file
+    '{"outcome":"ok"}'
+}
+'@
         # Une copie du projet, avec un fichier du harness modifié et le bloc de .gitignore retiré.
         function New-ProjectCopy {
             $copy = Join-Path $script:Fake "project-$([guid]::NewGuid())"
@@ -1816,6 +1830,13 @@ Describe 'doctor -Fix' {
             $vars = @{ PATH = (Join-Path $script:Fake 'bin') + [IO.Path]::PathSeparator + $env:PATH; HOME = $fakeHome; USERPROFILE = $fakeHome } + $Env
             Remove-Item $script:Calls -ErrorAction SilentlyContinue
             Invoke-WithEnv $vars { pwsh -NoProfile -NonInteractive -File (Join-Path $Project '.harness' 'tools' 'doctor.ps1') -Fix -Offline *>&1 | Out-String }
+        }
+        function Invoke-PostInstall([hashtable] $Env = @{}) {
+            $copy = New-ProjectCopy
+            $fakeHome = Join-Path $script:Fake 'home'
+            $vars = @{ PATH = (Join-Path $script:Fake 'bin') + [IO.Path]::PathSeparator + $env:PATH; HOME = $fakeHome; USERPROFILE = $fakeHome; HARNESS_SKIP_PLUGINS = $null } + $Env
+            Remove-Item $script:Calls -ErrorAction SilentlyContinue
+            Invoke-WithEnv $vars { pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'post-install.ps1') -SkipManifest *>&1 | Out-String }
         }
         function Get-Calls { if (Test-Path $script:Calls) { Get-Content $script:Calls } else { @() } }
 
@@ -1860,6 +1881,46 @@ Describe 'doctor -Fix' {
     It 'installe les plugins manquants sans HARNESS_SKIP_PLUGINS (le faux claude est bien appelé)' {
         Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null } | Out-Null
         Get-Calls | Where-Object { $_ -match '^claude plugin install \S+ --scope project' } | Should -Not -BeNullOrEmpty
+    }
+    It 'ajoute la marketplace déclarée avant d''installer : un poste neuf ne la connaît pas' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null } | Out-Null
+        $calls = @(Get-Calls)
+        $add = [Array]::IndexOf($calls, 'claude plugin marketplace add DietrichGebert/ponytail --scope project')
+        $install = $calls.IndexOf(@($calls | Where-Object { $_ -like 'claude plugin install ponytail@ponytail *' })[0])
+        $add | Should -BeGreaterOrEqual 0
+        $install | Should -BeGreaterThan $add
+    }
+    It 'relit le registre : un plugin dont l''installation échoue reste un échec, avec sa raison' {
+        $out = Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'fail' }
+        $out | Should -Match 'plugins\s+FAIL'
+        $out | Should -Match 'panne simulée'
+    }
+    It 'donne la raison quand l''ajout d''une marketplace échoue' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'offline' } | Should -Match 'réseau coupé'
+    }
+    It 'post-install ajoute aussi les marketplaces avant d''installer' {
+        Invoke-PostInstall | Out-Null
+        $calls = @(Get-Calls)
+        $add = [Array]::IndexOf($calls, 'claude plugin marketplace add DietrichGebert/ponytail --scope project')
+        $install = $calls.IndexOf(@($calls | Where-Object { $_ -like 'claude plugin install ponytail@ponytail *' })[0])
+        $add | Should -BeGreaterOrEqual 0
+        $install | Should -BeGreaterThan $add
+    }
+    It 'post-install donne la raison quand l''ajout d''une marketplace échoue' {
+        Invoke-PostInstall @{ FAKE_CLAUDE = 'offline' } | Should -Match 'marketplace DietrichGebert/ponytail : échec \(réseau coupé\)'
+    }
+    It 'ne répète pas une raison commune à plusieurs marketplaces' {
+        $out = Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'offline' }
+        ([regex]::Matches($out, 'réseau coupé')).Count | Should -Be 1
+    }
+    It 'chaque plugin activé vient d''une marketplace déclarée : sinon un poste neuf ne peut pas l''installer' {
+        $settings = Get-Content (Join-Path $script:Root '.claude' 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($plugin in $settings.enabledPlugins.Keys) {
+            $settings.extraKnownMarketplaces.Keys | Should -Contain ($plugin -split '@')[-1] -Because "$plugin doit citer une marketplace déclarée"
+        }
+    }
+    It 'signale OK quand les plugins sont bien installés' {
+        Invoke-DoctorFix (New-ProjectCopy) @{ HARNESS_SKIP_PLUGINS = $null; FAKE_CLAUDE = 'ok' } | Should -Match 'plugins\s+OK'
     }
 }
 
