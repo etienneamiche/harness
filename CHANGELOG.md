@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Corrigé
+- **Garde-fous coupés par un réglage local** (#53) : `config-protection` protège aussi `.claude/settings.local.json` et le `.claude/settings.json` d'un dossier parent. Un agent ne peut plus y écrire `disableAllHooks`, `HARNESS_HOOK_PROFILE` ou `HARNESS_DISABLED_HOOKS` pour lever un refus. Le doctor avertit quand un de ces réglages est présent dans le réglage local du projet ou dans le réglage utilisateur, et nomme le fichier.
+
 ## [0.7.2] - 2026-12-17
 
 Les conventions .NET suivent l'ADR 0001 de `services` : minimal APIs en tranches verticales, comme `template-dotnet`. Livrable de la phase 6, permis pendant le gel du harness. **À la mise à jour** : rien à faire.
