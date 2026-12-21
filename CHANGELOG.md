@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Corrigé
+- **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
 - **Plugins sur un poste neuf** (#142) : `doctor.ps1 -Fix` et l'installation du harness ajoutent les marketplaces déclarées dans `settings.json` avant d'installer les plugins ; sans elles, l'installation échouait. Après `-Fix`, le doctor relit le registre au lieu d'afficher « OK » d'office : un plugin toujours absent reste un échec, avec la raison donnée par `claude`. La marketplace officielle d'Anthropic est désormais déclarée.
 - **Garde-fous coupés par un réglage local** (#53) : `config-protection` protège aussi `.claude/settings.local.json` et le `.claude/settings.json` d'un dossier parent. Un agent ne peut plus y écrire `disableAllHooks`, `HARNESS_HOOK_PROFILE` ou `HARNESS_DISABLED_HOOKS` pour lever un refus. Le doctor avertit quand un de ces réglages est présent dans le réglage local du projet ou dans le réglage utilisateur, et nomme le fichier.
 

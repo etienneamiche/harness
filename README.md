@@ -77,6 +77,7 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 - **Le tag vise un commit de `main`**, la branche de production du gitflow. Une préversion (`v1.4.0-rc.1`) peut aussi viser une branche `release/*`. L'image porte la version sans le `v` (`1.4.0`) ; il n'y a pas d'étiquette `latest`, un déploiement nomme sa version.
 - **Construire, puis pousser, dans des jobs distincts** : la construction exécute le code des dépendances, sans droit d'écriture. Le job d'envoi, qui n'exécute aucun code du dépôt, porte seul `packages: write`. Aucun jeton stocké : c'est le `GITHUB_TOKEN` du workflow.
 - **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
+- **Un envoi refusé est retenté deux fois**, après 10 puis 30 secondes : GHCR refuse souvent le premier envoi d'un nouveau paquet, tout en le créant.
 - **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
 - **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
 
