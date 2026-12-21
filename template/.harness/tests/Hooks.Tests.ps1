@@ -1599,7 +1599,7 @@ Describe 'règles d''information' {
                 $f = New-SecretsCopy
                 try {
                     $key = Join-Path $f.Parent 'test-age.txt'
-                    $recipient = ((age-keygen -o $key 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -like 'age1*' } | Select-Object -First 1)
+                    $recipient = ((age-keygen -pq=false -o $key 2>&1 | Out-String) -split '\s+' | Where-Object { $_ -like 'age1*' } | Select-Object -First 1)
                     $dir = Join-Path $f.Parent 'homelab' 'secrets' 'dev'
                     New-Item -ItemType Directory -Force $dir | Out-Null
                     $file = Join-Path $dir 'demo.sops.yaml'
