@@ -321,10 +321,12 @@ function Test-AppResolve([string] $Dir) {
 
 # L'étape « push » de publish-app.yml, jouée par bash avec un docker simulé. FAKE_PUBLISHED liste les images déjà
 # sur GHCR, sous la forme image=commit ; « error » à la place du commit simule une réponse inattendue.
+# FAKE_DENIED, sous la forme image=N, fait refuser les N premiers envois de l'image. L'attente est simulée.
 function Test-AppPush([string] $Dir) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
     $script = Join-Path $Dir 'push.sh'
     $fakeDocker = @'
+sleep() { :; }
 docker() {
   echo "docker $*" >> "$DOCKER_LOG"
   local image="${*: -1}" entry commit=''
@@ -336,6 +338,11 @@ docker() {
       echo '{"schemaVersion":2}' ;;
     "image inspect") if [[ "$3" == --format ]]; then echo "$commit"; fi ;;
     "load "*|"login "*) cat > /dev/null ;;
+    "push "*)
+      local denied="${FAKE_DENIED:-}"
+      if [[ "${denied%%=*}" == "$image" && $(grep -c "^docker push $image" "$DOCKER_LOG") -le "${denied#*=}" ]]; then
+        echo 'error from registry: denied' >&2; return 1
+      fi ;;
   esac
   return 0
 }
@@ -352,6 +359,8 @@ docker() {
         @{ Name = 'tout déjà publié par ce commit'; Published = "$back=abc $front=abc"; Push = @() }
         @{ Name = 'version prise par un autre commit'; Published = "$front=def"; Reason = 'construite depuis le commit « def »' }
         @{ Name = 'réponse de GHCR inattendue'; Published = "$front=error"; Reason = 'n''a pas pu dire' }
+        @{ Name = 'premier envoi refusé'; Published = ''; Denied = "$back=1"; Push = $back, $back, $front }
+        @{ Name = 'envoi toujours refusé'; Published = ''; Denied = "$back=9"; Push = $back, $back, $back; Reason = "$back : envoi refusé 3 fois" }
         @{ Name = 'aucune archive'; Archives = $none; Reason = 'aucune archive'; NoLogin = $true }
     )
     $errors = 0
@@ -360,12 +369,12 @@ docker() {
         Set-Content $log ''
         $r = Invoke-WorkflowStep $script $Dir @{
             PREFIX = 'ghcr.io/o/app'; VERSION = '1.4.0'; REVISION = 'abc'; ACTOR = 'bot'; GITHUB_TOKEN = 'jeton-de-test'
-            ARCHIVES = ($c.Archives ?? $archives); FAKE_PUBLISHED = $c.Published; DOCKER_LOG = $log.Replace('\', '/')
+            ARCHIVES = ($c.Archives ?? $archives); FAKE_PUBLISHED = $c.Published; FAKE_DENIED = $c.Denied; DOCKER_LOG = $log.Replace('\', '/')
         }
         $calls = @(Get-Content $log | Where-Object { $_ })
         $pushes = @($calls | Where-Object { $_ -like 'docker push *' } | ForEach-Object { $_ -replace '^docker push ' })
         $closed = $c.NoLogin ? (-not $calls) : ($calls[-1] -eq 'docker logout ghcr.io')
-        $ok = $closed -and ($c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason) -and -not $pushes) : ($r.Code -eq 0 -and (($pushes -join '|') -eq ($c.Push -join '|'))))
+        $ok = $closed -and (($pushes -join '|') -eq ($c.Push -join '|')) -and ($c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0))
         if ($ok) { Write-Host "envoi des images d'une app, $($c.Name) : OK" }
         else { Write-Host "envoi des images d'une app, $($c.Name) : obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }

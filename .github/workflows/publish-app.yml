@@ -177,10 +177,21 @@ jobs:
               *) fail "GHCR n'a pas pu dire si $image existe : $answer" ;;
             esac
           done
+          # GHCR refuse souvent le premier envoi d'un nouveau paquet d'un dépôt privé (« denied »), tout en créant le
+          # paquet : l'envoi suivant passe.
+          push() {
+            local delay
+            for delay in 10 30; do
+              if docker push "$1"; then return; fi
+              echo "::warning::$1 : envoi refusé, nouvel essai dans $delay s"
+              sleep "$delay"
+            done
+            docker push "$1" || fail "$1 : envoi refusé 3 fois par GHCR"
+          }
           for archive in "${missing[@]}"; do
             image="$PREFIX-$(basename "$archive" .tar.gz):$VERSION"
             gunzip -c "$archive" | docker load
             docker image inspect "$image" > /dev/null || fail "l'archive ne contient pas $image"
-            docker push "$image"
+            push "$image"
             echo "$image : publiée" >> "$GITHUB_STEP_SUMMARY"
           done
