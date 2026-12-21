@@ -677,7 +677,7 @@ foreach ($name in $Scenario) {
     # La mise à jour des paquets et ses contrôles : libs, un template, ou une app qui a un front React ou un back .NET.
     $hasPackages = $hasImages -or $k -in 'libs', 'template'
     foreach ($file in @(
-        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
+        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'issues: read', 'actions: write' }
         @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
     )) {
         $path = Join-Path $dest '.github' 'workflows' $file.Name
