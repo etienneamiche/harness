@@ -5,6 +5,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Corrigé
+- **Installation des plugins** (#4) : `claude plugin install` réécrivait `.claude/settings.json` dans une autre mise en forme, ce que la mise à jour suivante prenait pour une modification du projet. `post-install.ps1` et `doctor.ps1 -Fix` remettent le fichier tel qu'il était.
+- **Avis de nouvelle version** (#56, #50) : le doctor et le message de début de session n'annoncent plus une mise à jour à un projet en avance sur le dernier tag, ni d'après les tags d'un autre dépôt source.
+- **Mise à jour d'un projet** (#3, #11) : le README et le fichier de réponses donnent la commande complète, la branche à créer et le sort du manifeste.
 - **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
 - **Plugins sur un poste neuf** (#142) : `doctor.ps1 -Fix` et l'installation du harness ajoutent les marketplaces déclarées dans `settings.json` avant d'installer les plugins ; sans elles, l'installation échouait. Après `-Fix`, le doctor relit le registre au lieu d'afficher « OK » d'office : un plugin toujours absent reste un échec, avec la raison donnée par `claude`. La marketplace officielle d'Anthropic est désormais déclarée.
 - **Garde-fous coupés par un réglage local** (#53) : `config-protection` protège aussi `.claude/settings.local.json` et le `.claude/settings.json` d'un dossier parent. Un agent ne peut plus y écrire `disableAllHooks`, `HARNESS_HOOK_PROFILE` ou `HARNESS_DISABLED_HOOKS` pour lever un refus. Le doctor avertit quand un de ces réglages est présent dans le réglage local du projet ou dans le réglage utilisateur, et nomme le fichier.

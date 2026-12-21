@@ -60,18 +60,26 @@ Step '.gitignore à jour'
 # 3. Plugins : les déclarer dans settings.json ne suffit pas à les installer (spike phase 1).
 if ($env:HARNESS_SKIP_PLUGINS) { $SkipPlugins = $true }
 if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
-    $settings = Get-Content (Join-Path $root '.claude' 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
-    # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
-    foreach ($m in $settings.extraKnownMarketplaces.Values) {
-        $source = $m.source.repo
-        $global:LASTEXITCODE = 0
-        $out = (claude plugin marketplace add $source --scope project 2>&1 | Out-String).Trim()
-        if ($LASTEXITCODE) { Step "marketplace $source : échec$(if ($out) { " ($out)" })" }
+    $settingsPath = Join-Path $root '.claude' 'settings.json'
+    $settings = Get-Content $settingsPath -Raw | ConvertFrom-Json -AsHashtable
+    # `claude plugin` réécrit settings.json dans un autre ordre, avec le même contenu. Le rendu du template est remis :
+    # sinon la mise à jour suivante prendrait ce reformatage pour une modification du projet.
+    $settingsBytes = [IO.File]::ReadAllBytes($settingsPath)
+    Push-Location $root
+    try {
+        # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
+        foreach ($m in $settings.extraKnownMarketplaces.Values) {
+            $source = $m.source.repo
+            $global:LASTEXITCODE = 0
+            $out = (claude plugin marketplace add $source --scope project 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE) { Step "marketplace $source : échec$(if ($out) { " ($out)" })" }
+        }
+        foreach ($plugin in @($settings.enabledPlugins.Keys)) {
+            $result = claude plugin install $plugin --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue
+            Step "plugin $plugin : $(if ($result) { $result.outcome } else { 'échec' })"
+        }
     }
-    foreach ($plugin in @($settings.enabledPlugins.Keys)) {
-        $result = claude plugin install $plugin --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue
-        Step "plugin $plugin : $(if ($result) { $result.outcome } else { 'échec' })"
-    }
+    finally { [IO.File]::WriteAllBytes($settingsPath, $settingsBytes); Pop-Location }
 }
 
 # 4. Manifeste : empreinte de chaque fichier géré par le harness.
