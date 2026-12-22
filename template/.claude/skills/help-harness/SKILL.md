@@ -89,7 +89,7 @@ Proposer d'abord la façon légitime (section 2). Un réglage revient à l'utili
 - **La procédure actuelle**, donnée sans la lancer. Elle revient à l'utilisateur, car elle réécrit les fichiers du harness :
   1. une branche `chore/harness-vX.Y.Z`, créée par `git-ops` ;
   2. `scripts/harness-sync.ps1` à la racine `services` s'il existe. Sinon, `copier update --trust --answers-file .copier-answers.harness.yml --vcs-ref vX.Y.Z` (`--data hook_profile=<profil>` pour changer de profil) ;
-  3. résoudre les conflits. `.harness/manifest.json` en sort souvent. Dans ce cas seulement, une fois les autres conflits résolus et après avoir vérifié qu'aucun fichier du harness ne garde une modification du projet, le régénérer par `pwsh -NoProfile -File .harness/tools/write-manifest.ps1`, sans le fusionner ;
+  3. résoudre les conflits. `.harness/manifest.json` en sort souvent. Dans ce cas seulement, une fois les autres conflits résolus et après avoir vérifié qu'aucun fichier du harness ne garde une modification du projet ni ne manque, le régénérer par `pwsh -NoProfile -File .harness/tools/write-manifest.ps1`, sans le fusionner ;
   4. relancer le doctor, ouvrir une nouvelle session (les hooks se lisent à l'ouverture), puis `/ship`.
 
 Savoir si le projet est à jour ou si l'installation est saine, c'est `/doctor`.

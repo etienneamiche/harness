@@ -104,17 +104,20 @@ if ($config.kind -ne 'root') {
 }
 
 # --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
-# Tous les étages : AGENTS.md, puis chaque fichier importé. Un import se lit depuis le dossier du fichier qui le porte.
+# Tous les étages : AGENTS.md, puis chaque fichier Markdown importé. Un import se lit depuis le dossier du fichier qui le
+# porte : une ligne « @fichier.md », ou tout chemin sous .harness/.
 $todo = [System.Collections.Generic.Queue[string]]::new([string[]] @('AGENTS.md'))
 $imports = [System.Collections.Generic.HashSet[string]]::new()
 $lost = [System.Collections.Generic.List[string]]::new()
 while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) {
     $from = $todo.Dequeue()
-    foreach ($m in [regex]::Matches((Get-Content -LiteralPath (Join-Path $root $from) -Raw), '(?m)^@(?![~/])(\S+\.md)\s*$')) {
+    # Get-Content rend $null pour un fichier vide.
+    $text = [string] (Get-Content -LiteralPath (Join-Path $root $from) -Raw)
+    foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
         $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
         $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
         if (-not (Test-Path -LiteralPath $file)) { $lost.Add("$rel (dans $from)") }
-        elseif ($imports.Add($rel)) { $todo.Enqueue($rel) }
+        elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
     }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) { Add-Result 'imports' 'FAIL' 'AGENTS.md absent : aucune convention chargée (le restaurer par Git)' }

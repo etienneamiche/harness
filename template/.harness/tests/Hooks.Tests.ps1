@@ -1855,13 +1855,17 @@ Describe 'doctor : imports d''AGENTS.md' {
         @{ Label = 'conventions importées'; Text = '@.harness/conventions/core.md'; Expected = 'OK\s+\d+ fichiers importés' }
         @{ Label = 'ancien chemin, sans migration'; Text = '@.harness/agents/core.md'; Expected = 'FAIL\s+import d''un fichier absent : \.harness/agents/core\.md \(dans AGENTS\.md\)' }
         @{ Label = 'module disparu, au deuxième étage'; Text = '@.harness/conventions/core.md'; Remove = '.harness/modules/react/conventions.md'; Expected = 'FAIL\s+import d''un fichier absent : \.harness/modules/react/conventions\.md \(dans \.harness/conventions/core\.md\)' }
+        @{ Label = 'AGENTS.md de zéro octet'; Text = ''; Expected = 'FAIL\s+AGENTS\.md n''importe pas les conventions' }
+        @{ Label = 'fichier importé de zéro octet'; Text = '@.harness/conventions/core.md'; Empty = '.harness/modules/react/conventions.md'; Expected = 'OK\s+\d+ fichiers importés' }
+        @{ Label = 'fichier absent qui n''est pas du Markdown'; Text = "@.harness/conventions/core.md`n@.harness/regles.txt"; Expected = 'FAIL\s+import d''un fichier absent : \.harness/regles\.txt \(dans AGENTS\.md\)' }
         @{ Label = 'aucun import'; Text = 'Règles du projet.'; Expected = 'FAIL\s+AGENTS\.md n''importe pas les conventions' }
     ) {
         $copy = Join-Path $TestDrive "imports-$([guid]::NewGuid())"
         New-Item -ItemType Directory $copy | Out-Null
         foreach ($item in '.harness', '.claude', 'CLAUDE.md', '.copier-answers.harness.yml') { Copy-Item (Join-Path $script:Root $item) $copy -Recurse }
         if ($Remove) { Remove-Item (Join-Path $copy $Remove) }
-        Set-Content (Join-Path $copy 'AGENTS.md') "# Projet`n`n$Text`n"
+        if ($Empty) { [IO.File]::WriteAllText((Join-Path $copy $Empty), '') }
+        [IO.File]::WriteAllText((Join-Path $copy 'AGENTS.md'), $(if ($Text) { "# Projet`n`n$Text`n" } else { '' }))
         $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
             pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
         }
