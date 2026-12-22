@@ -4,7 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Modifié
+- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import d'`AGENTS.md` qui ne mène à rien. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
+
 ### Corrigé
+- **Fichier retiré du harness** (#156) : après une mise à jour qui supprime un fichier, le doctor le croyait effacé à la main. Le manifeste oublie maintenant les fichiers que la mise à jour a retirés, et eux seuls.
 - **Scripts `test`, `lint` et `build`** (#150) : les conventions les annonçaient comme des fichiers du harness, qui ne les livre pas. Ils sont facultatifs et propres au projet, et `structural-watch` ne les prend plus pour des blocs venus d'un template.
 - **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
 - **Plugins sur un poste neuf** (#142) : `doctor.ps1 -Fix` et l'installation du harness ajoutent les marketplaces déclarées dans `settings.json` avant d'installer les plugins ; sans elles, l'installation échouait. Après `-Fix`, le doctor relit le registre au lieu d'afficher « OK » d'office : un plugin toujours absent reste un échec, avec la raison donnée par `claude`. La marketplace officielle d'Anthropic est désormais déclarée.

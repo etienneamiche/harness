@@ -18,6 +18,7 @@
       libs    : kind=libs, modules react + dotnet (workflow de publication, et son contrôle de la branche par défaut joué par bash) ;
       infra   : kind=infra, module infra ;
       template : kind=template, aucun module ;
+      migration : un projet généré par la v0.7.2 (avant la première migration), puis mis à jour vers l'état courant ;
       invalid, invalid2, invalid3 : combinaisons refusées (game sans dotnet,
       python avec dotnet, infra hors du type infra) : Copier doit échouer.
 
@@ -26,8 +27,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3')]
-    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'invalid', 'invalid2', 'invalid3'),
+    [ValidateSet('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'migration', 'invalid', 'invalid2', 'invalid3')]
+    [string[]] $Scenario = @('sandbox', 'python', 'dotnet', 'root', 'libs', 'infra', 'template', 'migration', 'invalid', 'invalid2', 'invalid3'),
     [switch] $Keep
 )
 
@@ -621,7 +622,66 @@ exit 0
     $errors
 }
 
+# Un projet généré par une version publiée, puis mis à jour vers l'état courant : les migrations tournent, le travail du
+# projet reste, et le doctor passe. L'état courant (modifications non commitées comprises) devient une version v999.0.0
+# dans une copie du dépôt : Copier ne joue une migration que d'une version à une autre.
+function Test-Migration([string] $Dir) {
+    $source = Join-Path $Dir 'source'
+    $project = Join-Path $Dir 'project'
+    $git = '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=harness-test', '-c', 'user.email=harness-test@example.invalid'
+    git clone -q $repo $source
+    if (-not (git -C $source tag --list v0.7.2)) { Write-Host 'migration : étiquette v0.7.2 absente (git fetch --tags)' -ForegroundColor Red; return 1 }
+    Get-ChildItem $source -Force | Where-Object Name -ne '.git' | Remove-Item -Recurse -Force
+    foreach ($file in git -C $repo -c core.quotePath=false ls-files --cached --others --exclude-standard) {
+        $from = Join-Path $repo $file
+        if (-not (Test-Path -LiteralPath $from)) { continue }
+        $to = Join-Path $source $file
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        Copy-Item -LiteralPath $from -Destination $to
+    }
+    git -C $source @git add -A
+    git -C $source @git commit -q --allow-empty --no-verify -m 'test: current state'
+    git -C $source @git tag v999.0.0
+
+    New-Item -ItemType Directory -Force $project | Out-Null
+    git -C $project init -q -b main
+    copier copy --quiet --trust --defaults --vcs-ref v0.7.2 --data kind=app --data 'modules=["react"]' --data 'description=Projet à migrer' $source $project 2>&1 | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'migration : la v0.7.2 ne se génère pas' -ForegroundColor Red; return 1 }
+    $agents = Join-Path $project 'AGENTS.md'
+    [IO.File]::AppendAllText($agents, "`n- Règle du projet, à garder.`n")
+    $before = [IO.File]::ReadAllText($agents)
+    # Un fichier du harness effacé à la main avant la mise à jour : le doctor doit encore le réclamer après.
+    $deleted = '.harness/tools/board.ps1'
+    Remove-Item -LiteralPath (Join-Path $project $deleted)
+    git -C $project @git add -A
+    git -C $project @git commit -q --no-verify -m 'chore: init'
+    Push-Location $project
+    try { copier update --quiet --trust --defaults --conflict inline --vcs-ref v999.0.0 --answers-file .copier-answers.harness.yml 2>&1 | Out-Host }
+    finally { Pop-Location }
+    $problems = @(
+        if ($LASTEXITCODE -ne 0) { "copier update : code $LASTEXITCODE" }
+        if ([IO.File]::ReadAllText($agents) -cne $before.Replace('.harness/agents/', '.harness/conventions/')) { 'AGENTS.md mal migré' }
+        if (Test-Path (Join-Path $project '.harness' 'agents')) { '.harness/agents est resté' }
+        if (git -C $project diff --name-only --diff-filter=U) { 'conflits' }
+    )
+    $doctor = Join-Path $project '.harness' 'tools' 'doctor.ps1'
+    $out = pwsh -NoProfile -File $doctor -Offline | Out-String
+    if ($out -notmatch "absents : $([regex]::Escape($deleted)) \(") { $problems += "le doctor doit réclamer $deleted, et lui seul : $out" }
+    # Remis en place, plus rien ne manque : la mise à jour n'a pas laissé d'entrée d'un fichier retiré du harness.
+    Copy-Item -LiteralPath (Join-Path $source 'template' $deleted) -Destination (Join-Path $project $deleted)
+    $out = pwsh -NoProfile -File $doctor -Offline | Out-String
+    if ($LASTEXITCODE -ne 0) { $problems += "doctor en échec : $out" }
+    if ($problems) { Write-Host "migration depuis la v0.7.2 : $($problems -join ' ; ')" -ForegroundColor Red; return 1 }
+    Write-Host 'migration depuis la v0.7.2 : OK'
+    0
+}
+
 foreach ($name in $Scenario) {
+    if ($name -eq 'migration') {
+        Write-Host "`n=== migration" -ForegroundColor Cyan
+        if (Test-Migration (Join-Path $work 'migration')) { $failed++ }
+        continue
+    }
     $s = $scenarios[$name]
     $k = $s.Kind
     # Le dossier racine s'appelle `services` pour kind=root : claudeMdExcludes en dépend.

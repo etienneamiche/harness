@@ -44,7 +44,7 @@ copier update --trust           # dans le dossier du projet
 
 ```
 CLAUDE.md                    @AGENTS.md
-AGENTS.md                    au projet (jamais écrasé), importe .harness/agents/core.md
+AGENTS.md                    au projet (jamais écrasé), importe .harness/conventions/core.md
 ARCHITECTURE.md              au projet (jamais écrasé)
 .gitattributes               fins de ligne (prioritaire sur core.autocrlf)
 .gitleaks.toml               règles gitleaks par défaut + exclusion du manifeste
@@ -178,6 +178,16 @@ Un fichier `.ps1` dans `template/.harness/hooks/rules/<Événement>/`, qui renvo
 Décisions possibles : `deny` (PreToolUse), `block` (UserPromptSubmit, Stop), `context` (information ajoutée au contexte de l'agent). Les modules par techno ajoutent leurs règles dans `.harness/modules/<nom>/rules/<Événement>/`.
 
 Toute règle nouvelle s'accompagne de ses tests dans `template/.harness/tests/Hooks.Tests.ps1`.
+
+## Écrire une migration
+
+Copier ajoute, renomme et supprime seul les fichiers du harness. Une migration sert au reste : un fichier **du projet** (`AGENTS.md`, `ARCHITECTURE.md`) qui cite un chemin renommé, une réponse ou un réglage à convertir.
+
+- Un script `migrations/vX.Y.Z.ps1`, du nom de la version qui le demande, déclaré dans `_migrations` de `copier.yml` avec cette version. Copier le lance à la racine du projet, après la mise à jour, quand elle franchit la version. Il exige `--trust`, et `--skip-tasks` ne l'arrête pas.
+- Le script ne change que ce qu'il doit, supporte d'être relancé et garde l'encodage et les fins de ligne.
+- `migrations/every-update.ps1` tourne à la fin de chaque mise à jour.
+- Le CHANGELOG dit, dans « À la mise à jour », ce que la migration fait et ce qu'elle laisse.
+- `./tools/test.ps1 -Scenario migration` met à jour un projet généré par la v0.7.2 : y ajouter ce que la migration doit produire.
 
 ## Développer le harness
 

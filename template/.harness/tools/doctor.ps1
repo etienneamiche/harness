@@ -93,6 +93,14 @@ if ($config.kind -ne 'root') {
     else { Add-Result 'claudeMdExcludes' 'FAIL' 'absent : les instructions de services/ fuiraient dans ce projet' }
 }
 
+# --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
+$agentsFile = Join-Path $root 'AGENTS.md'
+$imports = @(if (Test-Path -LiteralPath $agentsFile) { [regex]::Matches((Get-Content -LiteralPath $agentsFile -Raw), '(?m)^@(\.harness/\S+)') | ForEach-Object { $_.Groups[1].Value } })
+$lost = @($imports | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+if ($lost) { Add-Result 'imports' 'FAIL' "AGENTS.md importe un fichier absent : $($lost -join ', ')" }
+elseif ('.harness/conventions/core.md' -notin $imports) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
+else { Add-Result 'imports' 'OK' 'conventions importées par AGENTS.md' }
+
 # --- Subagents : modèle déclaré conforme à la liste blanche ----------------------
 $agentIssues = foreach ($file in Get-ChildItem (Join-Path $root '.claude' 'agents') -Filter *.md -ErrorAction SilentlyContinue) {
     $text = Get-Content $file.FullName -Raw

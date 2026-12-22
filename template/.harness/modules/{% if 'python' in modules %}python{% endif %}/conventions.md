@@ -1,6 +1,6 @@
 # Conventions Python
 
-Module `python` du harness. S'ajoute aux conventions communes (`.harness/agents/conventions.md`).
+Module `python` du harness. S'ajoute aux conventions communes (`.harness/conventions/conventions.md`).
 
 **Python sert aux petits modules** : un traitement long derrière un petit front (téléchargement, conversion…), ou un service interne appelé par une API .NET. **Ce n'est pas la stack des grosses API métier** : un module qui a besoin d'une vraie base de données, de couches ou de beaucoup d'endpoints devient un backend .NET (ou fait l'objet d'un ADR).
 

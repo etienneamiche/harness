@@ -1,6 +1,6 @@
 # Conventions .NET
 
-Module `dotnet` du harness. S'ajoute aux conventions communes (`.harness/agents/conventions.md`).
+Module `dotnet` du harness. S'ajoute aux conventions communes (`.harness/conventions/conventions.md`).
 
 ## Socle
 
