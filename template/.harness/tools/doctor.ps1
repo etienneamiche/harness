@@ -29,10 +29,13 @@ function Add-Result([string] $Item, [string] $State, [string] $Detail = '') {
 }
 
 # --- Version ----------------------------------------------------------------------
-Import-Module (Join-Path $root '.harness' 'hooks' 'HarnessVersion.psm1') -Force
-$harness = Get-HarnessSource $root
+$versionModule = Join-Path $root '.harness' 'hooks' 'HarnessVersion.psm1'
+$hasVersion = Test-Path -LiteralPath $versionModule
+if ($hasVersion) { Import-Module $versionModule -Force }
+$harness = $hasVersion ? (Get-HarnessSource $root) : @{ Version = ''; Source = '' }
 $version, $source = $harness.Version, $harness.Source
-if (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
+if (-not $hasVersion) { Add-Result 'version' 'FAIL' '.harness/hooks/HarnessVersion.psm1 absent' }
+elseif (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
 elseif ($Offline -or -not $source) { Add-Result 'version' 'OK' "$version (dernière version non vérifiée)" }
 else {
     $url = $source -replace '^gh:', 'https://github.com/'
@@ -42,7 +45,7 @@ else {
     if ($latest) {
         $cache = Get-LatestVersionCache $source
         New-Item -ItemType Directory -Force (Split-Path $cache) | Out-Null
-        @{ version = $latest; checked = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content $cache
+        @{ version = $latest } | ConvertTo-Json | Set-Content $cache
     }
     if (-not $latest) { Add-Result 'version' 'WARN' "$version (dépôt source injoignable : $url)" }
     else {
@@ -57,7 +60,8 @@ else {
 
 # --- Intégrité des fichiers du harness -------------------------------------------
 $manifestPath = Join-Path $root '.harness' 'manifest.json'
-if (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'write-manifest.ps1'))) { Add-Result 'fichiers du harness' 'FAIL' '.harness/tools/write-manifest.ps1 absent (restaurer : copier recopy)' }
+elseif (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
 else {
     $expected = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
     $actual = & (Join-Path $PSScriptRoot 'write-manifest.ps1') -Print

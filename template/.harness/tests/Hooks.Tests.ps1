@@ -1110,6 +1110,9 @@ Describe 'règles d''information' {
     It 'structural-watch ne dit rien pour du code ordinaire' {
         (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root 'frontend/src/features/x/Thing.tsx') })).Decision | Should -Be 'allow'
     }
+    It 'structural-watch ne dit rien pour un script propre au projet' {
+        (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root 'scripts/test.ps1') })).Decision | Should -Be 'allow'
+    }
     It 'stop-checks bloque des numéros de migration en double (module dotnet)' -Skip:(-not $HasDotnet) {
         # Copie jetable du harness dans un dépôt vide : le vrai hook Stop ne tourne jamais sur le
         # projet réel (il lancerait les vérifications des modules, dont des formateurs qui réécrivent).
@@ -1815,6 +1818,7 @@ Describe 'version du harness' {
         @{ Commit = 'v0.3.0-19-gabc1234'; Doctor = 'OK\s+v0\.3\.0-19-gabc1234 \(en avance sur v0\.3\.0\)'; Notice = $false }
         @{ Commit = 'v0.10.0'; Doctor = 'OK\s+v0\.10\.0 \(en avance sur v0\.3\.0\)'; Notice = $false }
         @{ Commit = 'abc1234'; Doctor = 'OK\s+abc1234 \(version inconnue'; Notice = $false }
+        @{ Commit = 'v0.3.0-rc.1'; Doctor = 'OK\s+v0\.3\.0-rc\.1 \(version inconnue'; Notice = $false }
     ) {
         Set-Content (Join-Path $script:VersionCopy '.copier-answers.harness.yml') "_commit: $Commit`n_src_path: $script:VersionSource"
         $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
@@ -1825,10 +1829,24 @@ Describe 'version du harness' {
         $start = Invoke-Hook -EventName 'SessionStart' -Data @{ source = 'startup' } -Dispatch (Join-Path $script:VersionCopy '.harness' 'hooks' 'dispatch.ps1')
         $start.Reason -match 'Une version plus récente du harness existe \(v0\.3\.0\)' | Should -Be $Notice
     }
+    It 'le doctor nomme <File> absent au lieu de planter' -ForEach @(
+        @{ File = '.harness/hooks/HarnessVersion.psm1' }, @{ File = '.harness/tools/write-manifest.ps1' }
+    ) {
+        $path = Join-Path $script:VersionCopy $File
+        Move-Item $path "$path.off"
+        try {
+            $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
+                pwsh -NoProfile -NonInteractive -File (Join-Path $script:VersionCopy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
+            }
+        }
+        finally { Move-Item "$path.off" $path }
+        $out | Should -Match "FAIL\s+$([regex]::Escape($File)) absent"
+        $out | Should -Match 'subagents\s+OK'
+    }
     It 'un cache par source : le banc d''essai d''un dépôt local ne trompe pas les autres projets' {
         Import-Module (Join-Path $script:Root '.harness' 'hooks' 'HarnessVersion.psm1') -Force
         Get-LatestVersionCache 'gh:owner/harness' | Should -Not -Be (Get-LatestVersionCache $script:VersionSource)
-        Split-Path (Get-LatestVersionCache 'gh:owner/harness') -Leaf | Should -Be 'latest-version-gh_owner_harness.json'
+        Split-Path (Get-LatestVersionCache 'gh:owner/harness') -Leaf | Should -Be 'latest-version-gh%3Aowner%2Fharness.json'
     }
 }
 

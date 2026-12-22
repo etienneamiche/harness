@@ -65,7 +65,6 @@ if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     # `claude plugin` réécrit settings.json dans un autre ordre, avec le même contenu. Le rendu du template est remis :
     # sinon la mise à jour suivante prendrait ce reformatage pour une modification du projet.
     $settingsBytes = [IO.File]::ReadAllBytes($settingsPath)
-    Push-Location $root
     try {
         # Un poste neuf ne connaît pas les marketplaces déclarées : sans elles, l'installation échoue.
         foreach ($m in $settings.extraKnownMarketplaces.Values) {
@@ -79,7 +78,7 @@ if (-not $SkipPlugins -and (Get-Command claude -ErrorAction SilentlyContinue)) {
             Step "plugin $plugin : $(if ($result) { $result.outcome } else { 'échec' })"
         }
     }
-    finally { [IO.File]::WriteAllBytes($settingsPath, $settingsBytes); Pop-Location }
+    finally { [IO.File]::WriteAllBytes($settingsPath, $settingsBytes) }
 }
 
 # 4. Manifeste : empreinte de chaque fichier géré par le harness.

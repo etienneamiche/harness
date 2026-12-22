@@ -40,12 +40,11 @@ La mise à jour se fait sur une branche `chore/harness-vX.Y.Z`, et sa PR est li�
 ```powershell
 # dans le dossier du projet, sans changement en cours
 copier update --trust --answers-file .copier-answers.harness.yml
-pwsh -NoProfile -File .harness/tools/write-manifest.ps1   # une fois les conflits résolus
 pwsh -NoProfile -File .harness/tools/doctor.ps1           # vérifier le résultat
 ```
 
 - **`--answers-file` est obligatoire** : sans cette option, Copier cherche `.copier-answers.yml` et s'arrête.
-- **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. Résoudre d'abord les conflits des autres fichiers, sinon leurs marqueurs seraient pris pour l'état attendu.
+- **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. **Seulement dans ce cas**, résoudre d'abord les conflits des autres fichiers, vérifier qu'aucun fichier du harness ne garde une modification du projet, puis lancer `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` : ce script signe l'état présent, et le doctor ne verrait plus l'écart.
 
 ## Ce que le harness installe
 

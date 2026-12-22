@@ -16,7 +16,7 @@ function Compare-HarnessVersion {
     # Situe la version installée par rapport au dernier tag vX.Y.Z : 'late', 'current', 'ahead' ou 'unknown'.
     # vX.Y.Z-N-g<sha> est N commits après vX.Y.Z : en avance si ce tag est le dernier, en retard s'il est plus ancien.
     param([string] $Installed, [string] $Latest)
-    if ($Installed -notmatch '^v(\d+\.\d+\.\d+)(-.+)?$') { return 'unknown' }
+    if ($Installed -notmatch '^v(\d+\.\d+\.\d+)(-\d+-g[0-9a-f]+)?$') { return 'unknown' }
     $base, $suffix = [version] $Matches[1], $Matches[2]
     if ($Latest -notmatch '^v(\d+\.\d+\.\d+)$') { return 'unknown' }
     $last = [version] $Matches[1]
@@ -28,7 +28,7 @@ function Compare-HarnessVersion {
 function Get-LatestVersionCache {
     # Un cache par source : une copie locale du harness, sur un banc d'essai, n'a pas les mêmes tags que GitHub.
     param([Parameter(Mandatory)] [string] $Source)
-    Join-Path ([IO.Path]::GetTempPath()) 'claude-harness' "latest-version-$($Source -replace '[^\w.-]+', '_').json"
+    Join-Path ([IO.Path]::GetTempPath()) 'claude-harness' "latest-version-$([uri]::EscapeDataString($Source)).json"
 }
 
 Export-ModuleMember -Function Get-HarnessSource, Compare-HarnessVersion, Get-LatestVersionCache

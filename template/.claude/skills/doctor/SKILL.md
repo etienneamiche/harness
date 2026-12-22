@@ -15,7 +15,7 @@ Le skill ne répare rien sans accord. La plupart des fichiers en cause (`.harnes
 - Si `.harness/tools/doctor.ps1` n'existe pas, le harness n'est pas installé dans ce dépôt : le dire, citer `copier copy` (README du harness) et s'arrêter.
 - Lancer `pwsh -NoProfile -File .harness/tools/doctor.ps1` par l'outil PowerShell. Ajouter `-Deep` avec l'argument `deep`, ou quand la question porte sur le comportement des hooks (« git-guard ne bloque plus », « les hooks marchent-ils ? ») : ce sont les autotests qui le vérifient.
 - **Jamais `-Fix` à ce stade.** Il répare avant qu'on sache ce qui est cassé, et sans l'accord de l'utilisateur.
-- Si le doctor plante (une exception au lieu du tableau), c'est qu'il ne lit pas l'un de ses fichiers d'entrée : `.harness/harness.json`, `.copier-answers.harness.yml` ou `.claude/settings.json`, absent ou en JSON invalide. Lire l'erreur, puis `git status --short -- '<fichier>'` et `git log --oneline -3 -- '<fichier>'`, et traiter le fichier comme un fichier du harness modifié (étape 2).
+- Si le doctor plante (une exception au lieu du tableau), c'est qu'il ne lit pas l'un de ses fichiers d'entrée : `.harness/harness.json` ou `.claude/settings.json`, absent ou en JSON invalide. Lire l'erreur, puis `git status --short -- '<fichier>'` et `git log --oneline -3 -- '<fichier>'`, et traiter le fichier comme un fichier du harness modifié (étape 2).
 - **Doctor vert** (0 échec, 0 avertissement) : le dire en une ligne, et s'arrêter.
 
 ## 2. Diagnostiquer chaque écart

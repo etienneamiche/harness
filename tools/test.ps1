@@ -677,11 +677,15 @@ foreach ($name in $Scenario) {
     # La mise à jour des paquets et ses contrôles : libs, un template, ou une app qui a un front React ou un back .NET.
     $hasPackages = $hasImages -or $k -in 'libs', 'template'
     foreach ($file in @(
-        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
+        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'issues: read', 'actions: write' }
         @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
     )) {
         $path = Join-Path $dest '.github' 'workflows' $file.Name
         $content = (Test-Path $path) ? (Get-Content $path -Raw) : ''
+        # Le plafond attendu est exactement ce que demandent les jobs du workflow réutilisable (« read » compris dans « write »).
+        $asked = @(Select-String -Path (Join-Path $repo '.github' 'workflows' $file.Uses) -Pattern '^      ([a-z-]+: (?:read|write))$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        $asked = @($asked | Where-Object { $_ -notlike '*: read' -or ($_ -replace 'read$', 'write') -notin $asked })
+        if (Compare-Object $asked $file.Rights) { Write-Host "$($file.Uses) : droits demandés par ses jobs ($($asked -join ', ')) différents du plafond de $($file.Name)" -ForegroundColor Red; $failed++ }
         # Les droits de l'appelant : il en manque un, et GitHub refuse de démarrer le workflow réutilisable.
         $rights = [regex]::Matches($content, '(?m)^      ([a-z-]+: (?:read|write))\r?$') | ForEach-Object { $_.Groups[1].Value }
         $ok = $hasPackages ? (($rights -join '|') -ceq ($file.Rights -join '|') -and $content -match "uses: etienneamiche/harness/\.github/workflows/$([regex]::Escape($file.Uses))@(main|v\d+\.\d+\.\d+)\r?\n") : (-not (Test-Path $path))
