@@ -1792,6 +1792,23 @@ Describe 'pre-commit (gitleaks)' {
 }
 }
 
+Describe 'doctor : imports d''AGENTS.md' {
+    It '<Label>' -ForEach @(
+        @{ Label = 'conventions importées'; Text = '@.harness/conventions/core.md'; Expected = 'OK\s+conventions importées' }
+        @{ Label = 'ancien chemin, sans migration'; Text = '@.harness/agents/core.md'; Expected = 'FAIL\s+AGENTS\.md importe un fichier absent : \.harness/agents/core\.md' }
+        @{ Label = 'aucun import'; Text = 'Règles du projet.'; Expected = 'FAIL\s+AGENTS\.md n''importe pas les conventions' }
+    ) {
+        $copy = Join-Path $TestDrive "imports-$([guid]::NewGuid())"
+        New-Item -ItemType Directory $copy | Out-Null
+        foreach ($item in '.harness', '.claude', 'CLAUDE.md', '.copier-answers.harness.yml') { Copy-Item (Join-Path $script:Root $item) $copy -Recurse }
+        Set-Content (Join-Path $copy 'AGENTS.md') "# Projet`n`n$Text`n"
+        $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
+            pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
+        }
+        $out | Should -Match "imports\s+$Expected"
+    }
+}
+
 Describe 'doctor -Fix' {
     BeforeAll {
         # Faux claude et codegraph en tête du PATH : -Fix n'installe rien pour de vrai et ne crée aucun index,
