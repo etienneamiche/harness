@@ -43,6 +43,7 @@ copier update --trust --answers-file .copier-answers.harness.yml
 pwsh -NoProfile -File .harness/tools/doctor.ps1           # vérifier le résultat
 ```
 
+- **Lire les notes « À la mise à jour » du [CHANGELOG](CHANGELOG.md)** de chaque version traversée, pas seulement de la dernière : certaines demandent un geste à la main.
 - **`--answers-file` est obligatoire** : sans cette option, Copier cherche `.copier-answers.yml` et s'arrête.
 - **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. **Seulement dans ce cas**, résoudre d'abord les conflits des autres fichiers, vérifier qu'aucun fichier du harness ne garde une modification du projet ni ne manque, puis lancer `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` : ce script signe l'état présent, et le doctor ne verrait plus l'écart.
 
@@ -60,7 +61,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
 .claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /upstream, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
 .github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets), workflows/packages.yml et checks.yml dans libs, un template ou une app (mise à jour des paquets)
 .harness/
-  agents/core.md             conventions communes
+  conventions/               conventions communes : core.md, qui importe conventions.md et celles des modules
   harness.json               configuration des règles, selon le type de dépôt
   hooks/dispatch.ps1         point d'entrée unique des hooks
   hooks/rules/<Événement>/   une règle par fichier

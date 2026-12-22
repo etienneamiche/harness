@@ -116,7 +116,7 @@ while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) 
     foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
         $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
         $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
-        if (-not (Test-Path -LiteralPath $file)) { $lost.Add("$rel (dans $from)") }
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $lost.Add("$rel (dans $from)") }
         elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
     }
 }
