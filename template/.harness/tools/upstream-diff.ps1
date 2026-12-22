@@ -5,7 +5,7 @@
     Montre ce que le projet a changé dans les fichiers venus du harness et des templates.
 
 .DESCRIPTION
-    Pour chaque fichier de réponses de Copier (.copier-answers*.yml) : rend la source à la version installée, avec les
+    Pour chaque fichier de réponses de Copier (.copier-answers.<brique>.yml) : rend la source à la version installée, avec les
     réponses du projet, dans un dossier temporaire, puis compare avec le dossier de travail. Ce qui reste est ce que le
     projet a changé, et rien d'autre : ni le retard de version, ni les options choisies.
     Lecture seule : n'écrit rien dans le projet. Les fichiers ajoutés par le projet ne sont pas vus.
@@ -43,17 +43,25 @@ if ($Source -and -not (Test-Path -LiteralPath (Join-Path $Source 'copier.yml')))
 foreach ($tool in 'git', 'copier') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Fail "$tool est absent du PATH." } }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
-$structural = @(Get-Content (Join-Path $root '.harness' 'structural.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -and $_ -notmatch '^\s*#' })
+Import-Module (Join-Path $root '.harness' 'hooks' 'HarnessHooks.psm1') -Force
+$structural = @(Get-StructuralPatterns $root)
 
 function Get-SkipPatterns([string] $Yaml) {
-    # Les motifs de _skip_if_exists, en expressions régulières sur le chemin relatif.
+    # Les motifs de _skip_if_exists, en expressions régulières sur le chemin relatif. Lève une erreur si la clé est là et
+    # que rien n'en est tiré : les fichiers du projet passeraient pour des changements à remonter.
+    if ($Yaml -notmatch '(?m)^_skip_if_exists:') { return }
+    $flow = [regex]::Match($Yaml, '(?ms)^_skip_if_exists:\s*\[(.*?)\]')
+    if ($flow.Success) { $Yaml = "_skip_if_exists:`n" + (($flow.Groups[1].Value -split ',' | ForEach-Object { "  - $($_.Trim())" }) -join "`n") + "`n" }
+    $found = $false
     $block = [regex]::Match($Yaml, '(?m)^_skip_if_exists:\s*\r?\n((?:[ \t]*(?:#.*|-\s.*)?\r?\n?)+)').Groups[1].Value
     foreach ($m in [regex]::Matches($block, '(?m)^[ \t]*-\s+["'']?([^"''#\r\n]+?)["'']?\s*(?:#.*)?$')) {
         $glob = $m.Groups[1].Value.Trim()
+        $found = $true
         $body = [regex]::Escape($glob.TrimStart('/')) -replace '\\\*\\\*/', '(?:.*/)?' -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*' -replace '\\\?', '[^/]'
         # Sans « / », un motif vaut à toute profondeur, comme dans un .gitignore.
         ($glob.Contains('/') ? '^' : '(?:^|/)') + $body + '(?:/|$)'
     }
+    if (-not $found) { throw '_skip_if_exists illisible dans copier.yml' }
 }
 
 $answers = @(git -C $root ls-files --cached --others --exclude-standard -- '.copier-answers*.yml' '*/.copier-answers*.yml' | Where-Object { Test-Path -LiteralPath (Join-Path $root $_) })
@@ -80,6 +88,11 @@ try {
         "`n## $name — $($Source ? "comparé à $Source" : "$from $commit")"
         if (-not $from -or -not $ref) { "ÉCHEC : _src_path ou _commit absent de $file."; $failed = $true; continue }
 
+        # Git accepte des adresses qui lancent une commande : seules les formes qu'une source Copier prend ici passent.
+        if ($from -notmatch '^(gh:|https://github\.com/)[\w.-]+/[\w.-]+$' -and -not (Test-Path -LiteralPath $from -PathType Container)) {
+            "ÉCHEC : source non reconnue dans $file (attendu : gh:<propriétaire>/<dépôt>, ou un dossier)."; $failed = $true; continue
+        }
+
         $render = Join-Path $temp $name
         $target = $Source ? (Resolve-Path -LiteralPath $Source).Path : $from
         $log = copier copy --quiet --skip-tasks --defaults --vcs-ref ($Source ? 'HEAD' : $ref) --data-file (Join-Path $root $file) $target $render 2>&1 | Out-String
@@ -93,7 +106,7 @@ try {
             $yaml = (git -C $meta show "${ref}:copier.yml" 2>$null) -join "`n"
         }
         if (-not $yaml) { "ÉCHEC : copier.yml de la source illisible."; $failed = $true; continue }
-        $skip = @(Get-SkipPatterns $yaml)
+        try { $skip = @(Get-SkipPatterns $yaml) } catch { "ÉCHEC : $($_.Exception.Message)."; $failed = $true; continue }
 
         # Le rendu devient un dépôt Git, où l'on recopie les fichiers du projet : git diff fait le reste.
         $git = @('-C', $render, '-c', 'core.autocrlf=input', '-c', 'core.safecrlf=false', '-c', 'core.fileMode=false', '-c', 'core.excludesFile=', '-c', 'core.quotePath=false')

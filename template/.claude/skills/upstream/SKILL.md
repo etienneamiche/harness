@@ -41,7 +41,7 @@ Montrer un seul message, numéroté : le fichier, le changement en une phrase, p
 La source est `_src_path` dans le fichier de réponses de la brique (`gh:<propriétaire>/<dépôt>`). Travailler dans un clone neuf, hors du projet, pour ne pas déranger un clone voisin :
 
 ```
-git clone https://github.com/<propriétaire>/<dépôt>.git <dossier temporaire>/upstream/<dépôt>
+git clone https://github.com/<propriétaire>/<dépôt>.git <dossier temporaire>/upstream-<date et heure>/<dépôt>
 ```
 
 Le clone n'a pas l'identité Git du projet si celle-ci dépend du dossier : lire `git config user.name` et `git config user.email` dans le projet, et les donner à `git-ops` (étape 5) sans les afficher ailleurs.
@@ -71,7 +71,7 @@ Rédiger hors du dépôt le corps de l'issue et celui de la PR, en français, sa
 ```
 /upstream vers <propriétaire>/<dépôt>, validé par l'utilisateur. Tout se passe dans le clone <clone>, jamais dans le projet.
 1. gh issue create -R <propriétaire>/<dépôt> --title "<titre>" --body-file '<fichier>' --label <harness-update pour le harness, feature sinon>
-2. Dans le clone : identité Git du projet (user.name et user.email, en configuration locale), puis la branche feature/<n>-<slug> (ou fix/…).
+2. Dans le clone : identité Git du projet (user.name et user.email, en configuration locale), les hooks Git de la source s'il y en a (git config core.hooksPath .harness/githooks, si ce dossier existe), puis la branche feature/<n>-<slug> (ou fix/…).
 3. Ajouter ces fichiers un par un, et aucun autre : <liste>. Commiter avec : <type(scope): … (#<n>)>.
 4. Pousser la branche.
 5. gh pr create -R <propriétaire>/<dépôt> --base <branche par défaut> --head <branche> --title "<titre>" --body-file '<fichier, avec Closes #<n>>'
@@ -88,7 +88,8 @@ La PR passe ensuite par `/audit-pr`, dans le dépôt de la source. `/upstream` n
 
 Remonté : <changement> → <URL de la PR> (issue <URL>)
 Laissé au projet : <k> (<raisons en quelques mots>)
+Clone de travail : <dossier>, à supprimer quand la PR sera fusionnée
 Suite : revue et fusion dans <dépôt>, nouvelle version, puis template-sync.ps1 ou harness-sync.ps1 dans services.
 ```
 
-Supprimer le clone temporaire une fois la PR ouverte. Le projet garde son changement : la mise à jour suivante trouvera le même contenu des deux côtés, et l'écart disparaîtra.
+Ne pas supprimer le clone temporaire, et le citer dans le compte rendu : une suppression récursive passe par `destructive-guard`, et l'utilisateur en décide. Le projet garde son changement : la mise à jour suivante trouvera le même contenu des deux côtés, et l'écart disparaîtra.

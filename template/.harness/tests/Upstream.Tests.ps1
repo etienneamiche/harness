@@ -25,6 +25,8 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
         Write-File (Join-Path $Src 'template' 'config.txt.jinja') "nom={{ project_name }}`nport=1`n"
         Write-File (Join-Path $Src 'template' 'same.txt') "un`ndeux`n"
         Write-File (Join-Path $Src 'template' 'gone.txt') "x`n"
+        Write-File (Join-Path $Src 'template' 'été.txt') "x`n"
+        [IO.File]::WriteAllBytes((Join-Path $Src 'template' 'logo.bin'), [byte[]](0, 1, 2, 255))
         Write-File (Join-Path $Src 'template' 'notes.md') "x`n"
         Write-File (Join-Path $Src 'template' 'src' 'pages' 'home.txt') "x`n"
         git init -q -b main $Src
@@ -37,6 +39,10 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
         $script:Tool = Join-Path $Proj '.harness' 'tools' 'upstream-diff.ps1'
         New-Item -ItemType Directory -Force (Split-Path $Tool) | Out-Null
         Copy-Item (Join-Path $PSScriptRoot '..' 'tools' 'upstream-diff.ps1') $Tool
+        New-Item -ItemType Directory -Force (Join-Path $Proj '.harness' 'hooks') | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '..' 'hooks' 'HarnessHooks.psm1') (Join-Path $Proj '.harness' 'hooks')
+        # Le motif d'un module compte comme ceux du cœur.
+        Write-File (Join-Path $Proj '.harness' 'modules' 'm' 'module.json') '{ "structural": ["^front/gone\\.txt$"] }'
         Write-File (Join-Path $Proj '.harness' 'structural.txt') "# commentaire`n^front/config\.txt$`n"
         $front = Join-Path $Proj 'front'
         Write-File (Join-Path $front '.copier-answers.brique.yml') "_commit: v1.0.0`n_src_path: $($Src -replace '\\', '/')`nproject_name: demo`n"
@@ -46,10 +52,14 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
         Write-File (Join-Path $front 'notes.md') "à moi`n"
         Write-File (Join-Path $front 'src' 'pages' 'home.txt') "à moi`n"
         Write-File (Join-Path $front 'ajout.txt') "x`n"
+        Write-File (Join-Path $front 'été.txt') "y`n"
+        [IO.File]::WriteAllBytes((Join-Path $front 'logo.bin'), [byte[]](0, 1, 2, 254))
         git init -q -b main $Proj
         Invoke-Commit $Proj 'init'
         $script:Before = git -C $Proj status --porcelain --untracked-files=all | Out-String
 
+        $script:Temps = { @(Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'upstream-*' | Where-Object Name -match '^upstream-[0-9a-f]{32}$').Name }
+        $script:Leftovers = & $Temps
         $script:Out = (pwsh -NoProfile -NonInteractive -File $Tool 2>&1) -join "`n"
         $script:Code = $LASTEXITCODE
     }
@@ -57,7 +67,7 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
     It 'montre les fichiers suivis que le projet a changés, avec leur diff' {
         $Code | Should -Be 0 -Because $Out
         $Out | Should -Match '`front/config\.txt` \(modifié, bloc structurel\)'
-        $Out | Should -Match '`front/gone\.txt` \(supprimé\)'
+        $Out | Should -Match '`front/gone\.txt` \(supprimé, bloc structurel\)'
         $Out | Should -Match '(?m)^-port=1$'
         $Out | Should -Match '(?m)^\+port=2$'
     }
@@ -69,7 +79,12 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
         $Out | Should -Match 'Au projet, jamais mis à jour par la source : front/notes\.md, front/src/pages/home\.txt'
         $Out | Should -Not -Match 'à moi'
     }
-    It 'n''écrit rien dans le projet' {
+    It 'voit un chemin accentué et un fichier binaire' {
+        $Out | Should -Match '`front/été\.txt` \(modifié\)'
+        $Out | Should -Match '`front/logo\.bin` \(modifié\)'
+    }
+    It 'n''écrit rien dans le projet, et ne laisse aucun dossier temporaire' {
+        @(& $Temps | Where-Object { $_ -notin $Leftovers }) | Should -BeNullOrEmpty
         git -C $Proj status --porcelain --untracked-files=all | Out-String | Should -Be $Before
     }
     It 'compare à une copie de travail de la source : un changement porté n''apparaît plus' {
@@ -79,6 +94,18 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
         $names | Should -Not -Match 'config\.txt'
         $names | Should -Match '`front/same\.txt` \(modifié\)'
         $names | Should -Not -Match '```'
+    }
+    It 'lit _skip_if_exists en ligne, et refuse de se taire quand il est illisible : <Yaml>' -ForEach @(
+        @{ Yaml = '["src/pages/**", notes.md]'; Expected = 'Au projet, jamais mis à jour par la source : front/notes\.md, front/src/pages/home\.txt' }
+        @{ Yaml = '"{{ x }}"'; Expected = 'ÉCHEC : _skip_if_exists illisible' }
+    ) {
+        $file = Join-Path $Src 'copier.yml'
+        $saved = Get-Content $file -Raw
+        try {
+            [IO.File]::WriteAllText($file, ($saved -replace '(?ms)^_skip_if_exists:.*?(?=^project_name)', "_skip_if_exists: $Yaml`n`n"))
+            (pwsh -NoProfile -NonInteractive -File $Tool -Brick brique -Source $Src -Names 2>&1) -join "`n" | Should -Match $Expected
+        }
+        finally { [IO.File]::WriteAllText($file, $saved) }
     }
     It 'échoue en le disant quand la brique est inconnue ou que la source est illisible' {
         $unknown = (pwsh -NoProfile -NonInteractive -File $Tool -Brick autre 2>&1) -join "`n"
@@ -91,6 +118,8 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
             $bad = (pwsh -NoProfile -NonInteractive -File $Tool 2>&1) -join "`n"
             $LASTEXITCODE | Should -Be 1
             $bad | Should -Match 'ÉCHEC du rendu'
+            [IO.File]::WriteAllText($file, ($saved -replace '(?m)^_src_path: .*$', '_src_path: ext::sh -c id'))
+            (pwsh -NoProfile -NonInteractive -File $Tool 2>&1) -join "`n" | Should -Match 'ÉCHEC : source non reconnue'
         }
         finally { [IO.File]::WriteAllText($file, $saved) }
     }
