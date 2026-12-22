@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.8.0] - 2026-12-22
+
+La mise à jour d'un projet devient fiable de bout en bout, un changement utile remonte vers son template par `/upstream`, et les défauts trouvés en équipant un poste neuf sont corrigés. **À la mise à jour** : `.harness/agents/` devient `.harness/conventions/` ; `copier update --trust` corrige lui-même l'import dans `AGENTS.md`. Le doctor échoue si cet import ne mène à rien.
+
 ### Ajouté
 - **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
 
