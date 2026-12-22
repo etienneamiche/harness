@@ -1,6 +1,6 @@
 # Conventions React
 
-Module `react` du harness. S'ajoute aux conventions communes (`.harness/agents/conventions.md`).
+Module `react` du harness. S'ajoute aux conventions communes (`.harness/conventions/conventions.md`).
 
 ## Socle
 

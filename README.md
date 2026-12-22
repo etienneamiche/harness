@@ -44,13 +44,13 @@ pwsh -NoProfile -File .harness/tools/doctor.ps1           # vérifier le résult
 ```
 
 - **`--answers-file` est obligatoire** : sans cette option, Copier cherche `.copier-answers.yml` et s'arrête.
-- **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. **Seulement dans ce cas**, résoudre d'abord les conflits des autres fichiers, vérifier qu'aucun fichier du harness ne garde une modification du projet, puis lancer `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` : ce script signe l'état présent, et le doctor ne verrait plus l'écart.
+- **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. **Seulement dans ce cas**, résoudre d'abord les conflits des autres fichiers, vérifier qu'aucun fichier du harness ne garde une modification du projet ni ne manque, puis lancer `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` : ce script signe l'état présent, et le doctor ne verrait plus l'écart.
 
 ## Ce que le harness installe
 
 ```
 CLAUDE.md                    @AGENTS.md
-AGENTS.md                    au projet (jamais écrasé), importe .harness/agents/core.md
+AGENTS.md                    au projet (jamais écrasé), importe .harness/conventions/core.md
 ARCHITECTURE.md              au projet (jamais écrasé)
 .gitattributes               fins de ligne (prioritaire sur core.autocrlf)
 .gitleaks.toml               règles gitleaks par défaut + exclusion du manifeste
@@ -184,6 +184,17 @@ Un fichier `.ps1` dans `template/.harness/hooks/rules/<Événement>/`, qui renvo
 Décisions possibles : `deny` (PreToolUse), `block` (UserPromptSubmit, Stop), `context` (information ajoutée au contexte de l'agent). Les modules par techno ajoutent leurs règles dans `.harness/modules/<nom>/rules/<Événement>/`.
 
 Toute règle nouvelle s'accompagne de ses tests dans `template/.harness/tests/Hooks.Tests.ps1`.
+
+## Écrire une migration
+
+Copier ajoute, renomme et supprime seul les fichiers du harness. Une migration sert au reste : un fichier **du projet** (`AGENTS.md`, `ARCHITECTURE.md`) qui cite un chemin renommé, une réponse ou un réglage à convertir.
+
+- Un script `migrations/<sujet>.ps1`, déclaré dans `_migrations` de `copier.yml`. Copier le lance à la racine du projet, à la fin de la mise à jour. Il exige `--trust`, et `--skip-tasks` ne l'arrête pas.
+- **Sans version, de préférence** : le script tourne à chaque mise à jour et ne change rien quand il n'y a rien à faire. Avec `version: vX.Y.Z` et `command:`, il ne tourne qu'au franchissement de cette version : pour un geste qu'on ne peut pas répéter. Un projet mis à jour vers `main` avant la publication ne le reçoit alors pas.
+- Une migration sans version se retire quand `scripts/harness-status.ps1` de `services` montre tous les projets à cette version ou au-delà.
+- Le script ne change que ce qu'il doit, et garde l'encodage et les fins de ligne.
+- Le CHANGELOG dit, dans « À la mise à jour », ce que la migration fait et ce qu'elle laisse.
+- `./tools/test.ps1 -Scenario migration` met à jour un projet généré par la v0.7.2 : y ajouter ce que la migration doit produire.
 
 ## Développer le harness
 

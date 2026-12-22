@@ -156,7 +156,8 @@ function Get-StructuralPatterns([string] $Dir = $script:ProjectDir) {
     $list = Join-Path $Dir '.harness' 'structural.txt'
     $patterns = @(if (Test-Path $list) { Get-Content $list | Where-Object { $_ -and $_ -notmatch '^\s*#' } })
     foreach ($manifest in Get-ChildItem (Join-Path $Dir '.harness' 'modules' '*' 'module.json') -ErrorAction SilentlyContinue) {
-        $patterns += @((Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable)['structural'])
+        try { $patterns += @((Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable)['structural']) }
+        catch { throw "$($manifest.FullName) illisible : $($_.Exception.Message)" }
     }
     @($patterns | Where-Object { $_ })
 }

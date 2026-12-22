@@ -97,6 +97,8 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
     }
     It 'lit _skip_if_exists en ligne, et refuse de se taire quand il est illisible : <Yaml>' -ForEach @(
         @{ Yaml = '["src/pages/**", notes.md]'; Expected = 'Au projet, jamais mis à jour par la source : front/notes\.md, front/src/pages/home\.txt' }
+        @{ Yaml = '["src/pages/**", "a,b/**"]'; Expected = '`front/notes\.md`' }
+        @{ Yaml = '[]'; Expected = '`front/notes\.md`' }
         @{ Yaml = '"{{ x }}"'; Expected = 'ÉCHEC : _skip_if_exists illisible' }
     ) {
         $file = Join-Path $Src 'copier.yml'
@@ -120,6 +122,19 @@ Describe 'upstream-diff (/upstream)' -Skip:$NoCopier {
             $bad | Should -Match 'ÉCHEC du rendu'
             [IO.File]::WriteAllText($file, ($saved -replace '(?m)^_src_path: .*$', '_src_path: ext::sh -c id'))
             (pwsh -NoProfile -NonInteractive -File $Tool 2>&1) -join "`n" | Should -Match 'ÉCHEC : source non reconnue'
+            # Avec -Source, l'adresse enregistrée ne sert pas.
+            (pwsh -NoProfile -NonInteractive -File $Tool -Brick brique -Source $Src -Names 2>&1) -join "`n" | Should -Match '`front/config\.txt`'
+        }
+        finally { [IO.File]::WriteAllText($file, $saved) }
+    }
+    It 'nomme le manifeste de module illisible' {
+        $file = Join-Path $Proj '.harness' 'modules' 'm' 'module.json'
+        $saved = Get-Content $file -Raw
+        try {
+            [IO.File]::WriteAllText($file, '{ cassé')
+            $bad = (pwsh -NoProfile -NonInteractive -File $Tool 2>&1) -join ' '
+            $LASTEXITCODE | Should -Be 1
+            $bad | Should -Match 'upstream-diff : .*module\.json illisible'
         }
         finally { [IO.File]::WriteAllText($file, $saved) }
     }

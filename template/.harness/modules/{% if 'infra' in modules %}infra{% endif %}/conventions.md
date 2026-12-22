@@ -1,6 +1,6 @@
 # Conventions infra
 
-Module `infra` du harness, pour le dépôt d'infrastructure (type `infra`). S'ajoute aux conventions communes (`.harness/agents/conventions.md`).
+Module `infra` du harness, pour le dépôt d'infrastructure (type `infra`). S'ajoute aux conventions communes (`.harness/conventions/conventions.md`).
 
 **Fusionner dans `main`, c'est déployer.** ArgoCD applique ce qui est sur `main`, et OpenTofu et Ansible décrivent l'état voulu des machines et des services. Un changement d'infra passe par une PR et une revue `auditor`, et c'est l'utilisateur qui fusionne.
 

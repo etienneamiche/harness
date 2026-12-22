@@ -9,6 +9,12 @@ _skip_if_exists:
   - AGENTS.md
   - ARCHITECTURE.md
 
+# Migrations : ce que Copier ne fait pas seul (README, « Écrire une migration »). Lancées à la racine du projet, à la fin
+# de chaque mise à jour, sans condition de version : une version de développement en a besoin aussi.
+_migrations:
+  - ["pwsh", "-NoProfile", "-NonInteractive", "-File", "{{ _copier_conf.src_path }}/migrations/conventions-folder.ps1"]
+  - ["pwsh", "-NoProfile", "-NonInteractive", "-File", "{{ _copier_conf.src_path }}/migrations/clean-manifest.ps1"]
+
 # Finalisation : hook Git, .gitignore, plugins, manifeste (nécessite --trust).
 _tasks:
   - ["pwsh", "-NoProfile", "-NonInteractive", "-File", ".harness/tools/post-install.ps1"]

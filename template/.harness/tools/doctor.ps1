@@ -60,7 +60,7 @@ else {
 
 # --- Intégrité des fichiers du harness -------------------------------------------
 $manifestPath = Join-Path $root '.harness' 'manifest.json'
-if (-not (Test-Path (Join-Path $PSScriptRoot 'write-manifest.ps1'))) { Add-Result 'fichiers du harness' 'FAIL' '.harness/tools/write-manifest.ps1 absent (restaurer : copier recopy)' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'write-manifest.ps1'))) { Add-Result 'fichiers du harness' 'FAIL' '.harness/tools/write-manifest.ps1 absent (le restaurer par Git)' }
 elseif (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
 else {
     $expected = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
@@ -102,6 +102,28 @@ if ($config.kind -ne 'root') {
     if ($settings.ContainsKey('claudeMdExcludes')) { Add-Result 'claudeMdExcludes' 'OK' 'instructions de la racine exclues' }
     else { Add-Result 'claudeMdExcludes' 'FAIL' 'absent : les instructions de services/ fuiraient dans ce projet' }
 }
+
+# --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
+# Tous les étages : AGENTS.md, puis chaque fichier Markdown importé. Un import se lit depuis le dossier du fichier qui le
+# porte : une ligne « @fichier.md », ou tout chemin sous .harness/.
+$todo = [System.Collections.Generic.Queue[string]]::new([string[]] @('AGENTS.md'))
+$imports = [System.Collections.Generic.HashSet[string]]::new()
+$lost = [System.Collections.Generic.List[string]]::new()
+while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) {
+    $from = $todo.Dequeue()
+    # Get-Content rend $null pour un fichier vide.
+    $text = [string] (Get-Content -LiteralPath (Join-Path $root $from) -Raw)
+    foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
+        $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
+        $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
+        if (-not (Test-Path -LiteralPath $file)) { $lost.Add("$rel (dans $from)") }
+        elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
+    }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) { Add-Result 'imports' 'FAIL' 'AGENTS.md absent : aucune convention chargée (le restaurer par Git)' }
+elseif ($lost) { Add-Result 'imports' 'FAIL' "import d'un fichier absent : $($lost -join ', ')" }
+elseif ('.harness/conventions/core.md' -notin $imports) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
+else { Add-Result 'imports' 'OK' "$($imports.Count) fichiers importés depuis AGENTS.md" }
 
 # --- Subagents : modèle déclaré conforme à la liste blanche ----------------------
 $agentIssues = foreach ($file in Get-ChildItem (Join-Path $root '.claude' 'agents') -Filter *.md -ErrorAction SilentlyContinue) {

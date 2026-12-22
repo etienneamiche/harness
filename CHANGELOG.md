@@ -7,7 +7,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ### Ajouté
 - **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
 
+### Modifié
+- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import qui ne mène à rien, dans `AGENTS.md` ou dans un fichier qu'il importe. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
+
 ### Corrigé
+- **Fichier retiré du harness** (#156) : après une mise à jour qui supprime un fichier, le doctor le croyait effacé à la main. Le manifeste oublie maintenant les fichiers que la mise à jour a retirés, et eux seuls.
 - **Installation des plugins** (#4) : `claude plugin install` réécrivait `.claude/settings.json` dans une autre mise en forme, ce que la mise à jour suivante prenait pour une modification du projet. `post-install.ps1` et `doctor.ps1 -Fix` remettent le fichier tel qu'il était.
 - **Avis de nouvelle version** (#56, #50) : le doctor et le message de début de session n'annoncent plus une mise à jour à un projet en avance sur le dernier tag, ni d'après les tags d'un autre dépôt source.
 - **Mise à jour d'un projet** (#3, #11) : le README et le fichier de réponses donnent la commande complète, la branche à créer et le sort du manifeste.

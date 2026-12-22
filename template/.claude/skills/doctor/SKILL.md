@@ -46,6 +46,10 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 
 **`claudeMdExcludes`** (FAIL) : les instructions du dépôt racine `services` s'ajoutent à celles du projet et peuvent les contredire. Même cause et même correction que les hooks.
 
+**Imports** (FAIL)
+- **Fichier absent** : une ligne `@…` d'`AGENTS.md`, ou d'un fichier qu'il importe, ne mène à rien, et les agents travaillent sans ces conventions, sans autre signal. Souvent un ancien chemin : la migration de la mise à jour n'a pas tourné (`copier update` sans `--trust`), ou la ligne a été écrite à la main. Comparer à `.harness/conventions/core.md`. `AGENTS.md` est au projet : proposer la correction, sur une branche. Dans `.harness/`, c'est un fichier du harness modifié ou absent.
+- **Conventions non importées** : la ligne `@.harness/conventions/core.md` a été ôtée d'`AGENTS.md`. La remettre.
+
 **Subagents** (FAIL)
 - Un agent dont le modèle diffère de `allowedAgents` tourne sur le mauvais modèle. Par exemple `auditor` sur Haiku fait une revue plus faible que prévu.
 - Un agent absent de la liste est refusé par `model-guard`.
@@ -67,8 +71,9 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 **codegraph** (WARN, index absent) : les outils codegraph ne trouvent rien dans ce projet. Correction sans risque : `codegraph init`, ou `-Fix`. Indexer reste un choix de l'utilisateur : le proposer, sans l'inclure d'office.
 
 **Version**
-- **WARN, dernière version vX** : le projet n'a pas les corrections et les skills des versions suivantes. Rien n'est cassé. Correction à la main, sur une branche `chore/harness-vX.Y.Z` : `scripts/harness-sync.ps1` à la racine `services` s'il existe. Sinon, `copier update --trust --answers-file .copier-answers.harness.yml`, puis `.harness/tools/write-manifest.ps1` (le manifeste sort souvent en conflit), puis le doctor.
+- **WARN, dernière version vX** : le projet n'a pas les corrections et les skills des versions suivantes. Rien n'est cassé. Correction à la main, sur une branche `chore/harness-vX.Y.Z` : `scripts/harness-sync.ps1` à la racine `services` s'il existe. Sinon, `copier update --trust --answers-file .copier-answers.harness.yml`, puis le doctor. **Seulement si `.harness/manifest.json` sort en conflit** : résoudre d'abord les autres conflits, vérifier qu'aucun fichier du harness ne garde une modification du projet ni ne manque, puis `.harness/tools/write-manifest.ps1`, qui signe l'état présent.
 - **OK, en avance sur vX** : une version de la forme `vX.Y.Z-N-g<sha>` vient d'un projet généré depuis une copie de travail du harness, N commits après le tag vX.Y.Z. Il n'y a rien à mettre à jour. « Version inconnue » : le projet vient d'un commit sans tag, son retard ne se mesure pas.
+- **FAIL, `HarnessVersion.psm1` absent** : comme tout fichier du harness absent, à restaurer par Git (« Fichiers du harness »).
 - **WARN, dépôt source injoignable** : pas de réseau, ou `gh` et Git sans accès au dépôt du harness. Le reste du doctor reste valable. `-Offline` évite ce contrôle.
 - **FAIL, réponses illisibles** : `.copier-answers.harness.yml` est abîmé. Aucune mise à jour n'est possible. Le restaurer par Git, à la main.
 

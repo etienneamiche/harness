@@ -43,15 +43,23 @@ if ($Source -and -not (Test-Path -LiteralPath (Join-Path $Source 'copier.yml')))
 foreach ($tool in 'git', 'copier') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Fail "$tool est absent du PATH." } }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
-Import-Module (Join-Path $root '.harness' 'hooks' 'HarnessHooks.psm1') -Force
-$structural = @(Get-StructuralPatterns $root)
+$library = Join-Path $root '.harness' 'hooks' 'HarnessHooks.psm1'
+if (-not (Test-Path -LiteralPath $library)) { Fail "$library est absent : le restaurer par Git." }
+Import-Module $library -Force
+try { $structural = @(Get-StructuralPatterns $root) } catch { Fail $_.Exception.Message }
 
 function Get-SkipPatterns([string] $Yaml) {
     # Les motifs de _skip_if_exists, en expressions régulières sur le chemin relatif. Lève une erreur si la clé est là et
     # que rien n'en est tiré : les fichiers du projet passeraient pour des changements à remonter.
     if ($Yaml -notmatch '(?m)^_skip_if_exists:') { return }
     $flow = [regex]::Match($Yaml, '(?ms)^_skip_if_exists:\s*\[(.*?)\]')
-    if ($flow.Success) { $Yaml = "_skip_if_exists:`n" + (($flow.Groups[1].Value -split ',' | ForEach-Object { "  - $($_.Trim())" }) -join "`n") + "`n" }
+    if ($flow.Success) {
+        # Une liste vide : la source met tout à jour.
+        if (-not $flow.Groups[1].Value.Trim()) { return }
+        # Une virgule entre guillemets appartient au motif.
+        $items = [regex]::Matches($flow.Groups[1].Value, '"[^"]*"|''[^'']*''|[^,\s][^,]*') | ForEach-Object { "  - $($_.Value.Trim())" }
+        $Yaml = "_skip_if_exists:`n$($items -join "`n")`n"
+    }
     $found = $false
     $block = [regex]::Match($Yaml, '(?m)^_skip_if_exists:\s*\r?\n((?:[ \t]*(?:#.*|-\s.*)?\r?\n?)+)').Groups[1].Value
     foreach ($m in [regex]::Matches($block, '(?m)^[ \t]*-\s+["'']?([^"''#\r\n]+?)["'']?\s*(?:#.*)?$')) {
@@ -89,8 +97,9 @@ try {
         if (-not $from -or -not $ref) { "ÉCHEC : _src_path ou _commit absent de $file."; $failed = $true; continue }
 
         # Git accepte des adresses qui lancent une commande : seules les formes qu'une source Copier prend ici passent.
-        if ($from -notmatch '^(gh:|https://github\.com/)[\w.-]+/[\w.-]+$' -and -not (Test-Path -LiteralPath $from -PathType Container)) {
-            "ÉCHEC : source non reconnue dans $file (attendu : gh:<propriétaire>/<dépôt>, ou un dossier)."; $failed = $true; continue
+        # Avec -Source, cette valeur ne sert pas.
+        if (-not $Source -and $from -notmatch '^(gh:|https://github\.com/)[\w.-]+/[\w.-]+$' -and -not (Test-Path -LiteralPath $from -PathType Container)) {
+            "ÉCHEC : source non reconnue dans $file (attendu : gh:<propriétaire>/<dépôt>, ou un dossier). Pour une autre source, la cloner et passer -Brick $name -Source <clone>."; $failed = $true; continue
         }
 
         $render = Join-Path $temp $name
