@@ -1854,9 +1854,9 @@ Describe 'doctor : imports d''AGENTS.md' {
     It '<Label>' -ForEach @(
         @{ Label = 'conventions importées'; Text = '@.harness/conventions/core.md'; Expected = 'OK\s+\d+ fichiers importés' }
         @{ Label = 'ancien chemin, sans migration'; Text = '@.harness/agents/core.md'; Expected = 'FAIL\s+import d''un fichier absent : \.harness/agents/core\.md \(dans AGENTS\.md\)' }
-        @{ Label = 'module disparu, au deuxième étage'; Text = '@.harness/conventions/core.md'; Remove = '.harness/modules/react/conventions.md'; Expected = 'FAIL\s+import d''un fichier absent : \.harness/modules/react/conventions\.md \(dans \.harness/conventions/core\.md\)' }
+        @{ Label = 'fichier disparu, au deuxième étage'; Text = '@.harness/conventions/core.md'; Remove = '.harness/conventions/conventions.md'; Expected = 'FAIL\s+import d''un fichier absent : \.harness/conventions/conventions\.md \(dans \.harness/conventions/core\.md\)' }
         @{ Label = 'AGENTS.md de zéro octet'; Text = ''; Expected = 'FAIL\s+AGENTS\.md n''importe pas les conventions' }
-        @{ Label = 'fichier importé de zéro octet'; Text = '@.harness/conventions/core.md'; Empty = '.harness/modules/react/conventions.md'; Expected = 'OK\s+\d+ fichiers importés' }
+        @{ Label = 'fichier importé de zéro octet'; Text = '@.harness/conventions/core.md'; Empty = '.harness/conventions/conventions.md'; Expected = 'OK\s+\d+ fichiers importés' }
         @{ Label = 'fichier absent qui n''est pas du Markdown'; Text = "@.harness/conventions/core.md`n@.harness/regles.txt"; Expected = 'FAIL\s+import d''un fichier absent : \.harness/regles\.txt \(dans AGENTS\.md\)' }
         @{ Label = 'import d''un dossier'; Text = "@.harness/conventions/core.md`n@.harness/conventions"; Expected = 'FAIL\s+import d''un fichier absent : \.harness/conventions \(dans AGENTS\.md\)' }
         @{ Label = 'aucun import'; Text = 'Règles du projet.'; Expected = 'FAIL\s+AGENTS\.md n''importe pas les conventions' }
