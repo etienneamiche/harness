@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
+
 ### Modifié
 - **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import qui ne mène à rien, dans `AGENTS.md` ou dans un fichier qu'il importe. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
 
