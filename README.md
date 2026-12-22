@@ -51,7 +51,7 @@ ARCHITECTURE.md              au projet (jamais écrasé)
 cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, template)
 .claude/settings.json        modèle, permissions, hooks, plugins, claudeMdExcludes
 .claude/agents/              8 subagents à modèle imposé
-.claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
+.claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /upstream, /doctor, /help-harness ; /homelab et /project-idea à la racine), plus ceux des modules
 .github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets), workflows/packages.yml et checks.yml dans libs, un template ou une app (mise à jour des paquets)
 .harness/
   agents/core.md             conventions communes
@@ -59,7 +59,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
   hooks/dispatch.ps1         point d'entrée unique des hooks
   hooks/rules/<Événement>/   une règle par fichier
   githooks/pre-commit        noms de fichiers secrets, chiffrement des *.sops.yaml, gitleaks
-  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project)
+  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project), upstream-diff (écart avec les sources, pour /upstream)
   tests/                     autotests Pester des hooks
 ```
 

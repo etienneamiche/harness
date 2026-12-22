@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
+
 ### Corrigé
 - **Scripts `test`, `lint` et `build`** (#150) : les conventions les annonçaient comme des fichiers du harness, qui ne les livre pas. Ils sont facultatifs et propres au projet, et `structural-watch` ne les prend plus pour des blocs venus d'un template.
 - **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
