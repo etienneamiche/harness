@@ -5,7 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Modifié
-- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import d'`AGENTS.md` qui ne mène à rien. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
+- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import qui ne mène à rien, dans `AGENTS.md` ou dans un fichier qu'il importe. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
 
 ### Corrigé
 - **Fichier retiré du harness** (#156) : après une mise à jour qui supprime un fichier, le doctor le croyait effacé à la main. Le manifeste oublie maintenant les fichiers que la mise à jour a retirés, et eux seuls.

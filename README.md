@@ -189,9 +189,9 @@ Toute règle nouvelle s'accompagne de ses tests dans `template/.harness/tests/Ho
 
 Copier ajoute, renomme et supprime seul les fichiers du harness. Une migration sert au reste : un fichier **du projet** (`AGENTS.md`, `ARCHITECTURE.md`) qui cite un chemin renommé, une réponse ou un réglage à convertir.
 
-- Un script `migrations/vX.Y.Z.ps1`, du nom de la version qui le demande, déclaré dans `_migrations` de `copier.yml` avec cette version. Copier le lance à la racine du projet, après la mise à jour, quand elle franchit la version. Il exige `--trust`, et `--skip-tasks` ne l'arrête pas.
-- Le script ne change que ce qu'il doit, supporte d'être relancé et garde l'encodage et les fins de ligne.
-- `migrations/every-update.ps1` tourne à la fin de chaque mise à jour.
+- Un script `migrations/<sujet>.ps1`, déclaré dans `_migrations` de `copier.yml`. Copier le lance à la racine du projet, à la fin de la mise à jour. Il exige `--trust`, et `--skip-tasks` ne l'arrête pas.
+- **Sans version, de préférence** : le script tourne à chaque mise à jour et ne change rien quand il n'y a rien à faire. Avec `version: vX.Y.Z` et `command:`, il ne tourne qu'au franchissement de cette version : pour un geste qu'on ne peut pas répéter. Un projet mis à jour vers `main` avant la publication ne le reçoit alors pas.
+- Le script ne change que ce qu'il doit, et garde l'encodage et les fins de ligne.
 - Le CHANGELOG dit, dans « À la mise à jour », ce que la migration fait et ce qu'elle laisse.
 - `./tools/test.ps1 -Scenario migration` met à jour un projet généré par la v0.7.2 : y ajouter ce que la migration doit produire.
 

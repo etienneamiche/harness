@@ -47,7 +47,7 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 **`claudeMdExcludes`** (FAIL) : les instructions du dépôt racine `services` s'ajoutent à celles du projet et peuvent les contredire. Même cause et même correction que les hooks.
 
 **Imports** (FAIL)
-- **Fichier absent** : une ligne `@.harness/…` d'`AGENTS.md` ne mène à rien, et les agents travaillent sans ces conventions, sans autre signal. Souvent un ancien chemin : la migration de la mise à jour n'a pas tourné (`copier update` sans `--trust`), ou la ligne a été écrite à la main. Comparer à `.harness/conventions/core.md`. `AGENTS.md` est au projet : proposer la correction, sur une branche.
+- **Fichier absent** : une ligne `@…` d'`AGENTS.md`, ou d'un fichier qu'il importe, ne mène à rien, et les agents travaillent sans ces conventions, sans autre signal. Souvent un ancien chemin : la migration de la mise à jour n'a pas tourné (`copier update` sans `--trust`), ou la ligne a été écrite à la main. Comparer à `.harness/conventions/core.md`. `AGENTS.md` est au projet : proposer la correction, sur une branche. Dans `.harness/`, c'est un fichier du harness modifié ou absent.
 - **Conventions non importées** : la ligne `@.harness/conventions/core.md` a été ôtée d'`AGENTS.md`. La remettre.
 
 **Subagents** (FAIL)

@@ -668,6 +668,10 @@ function Test-Migration([string] $Dir) {
     $agents = Join-Path $project 'AGENTS.md'
     [IO.File]::AppendAllText($agents, "`n- Règle du projet, à garder.`n")
     $before = [IO.File]::ReadAllText($agents)
+    # Un ARCHITECTURE.md en Windows-1252 et en CRLF, qui cite l'ancien chemin : seul le chemin change.
+    $architecture = Join-Path $project 'ARCHITECTURE.md'
+    $old = [Text.Encoding]::Latin1.GetBytes("clé : .harness/agents/core.md`r`n")
+    [IO.File]::WriteAllBytes($architecture, $old)
     # Un fichier du harness effacé à la main avant la mise à jour : le doctor doit encore le réclamer après.
     $deleted = '.harness/tools/board.ps1'
     Remove-Item -LiteralPath (Join-Path $project $deleted)
@@ -679,6 +683,7 @@ function Test-Migration([string] $Dir) {
     $problems = @(
         if ($LASTEXITCODE -ne 0) { "copier update : code $LASTEXITCODE" }
         if ([IO.File]::ReadAllText($agents) -cne $before.Replace('.harness/agents/', '.harness/conventions/')) { 'AGENTS.md mal migré' }
+        if ([Convert]::ToHexString([IO.File]::ReadAllBytes($architecture)) -ne [Convert]::ToHexString([Text.Encoding]::Latin1.GetBytes("clé : .harness/conventions/core.md`r`n"))) { 'ARCHITECTURE.md mal migré' }
         if (Test-Path (Join-Path $project '.harness' 'agents')) { '.harness/agents est resté' }
         if (git -C $project diff --name-only --diff-filter=U) { 'conflits' }
     )
@@ -689,6 +694,14 @@ function Test-Migration([string] $Dir) {
     Copy-Item -LiteralPath (Join-Path $source 'template' $deleted) -Destination (Join-Path $project $deleted)
     $out = pwsh -NoProfile -File $doctor -Offline | Out-String
     if ($LASTEXITCODE -ne 0) { $problems += "doctor en échec : $out" }
+    # Rejouées, les migrations ne changent plus rien.
+    $state = git -C $project status --porcelain | Out-String
+    $sums = { (Get-FileHash $agents, $architecture, (Join-Path $project '.harness' 'manifest.json')).Hash -join ' ' }
+    $first = & $sums
+    Push-Location $project
+    try { foreach ($script in 'conventions-folder', 'clean-manifest') { pwsh -NoProfile -File (Join-Path $source 'migrations' "$script.ps1") | Out-Host } }
+    finally { Pop-Location }
+    if ((& $sums) -ne $first -or (git -C $project status --porcelain | Out-String) -ne $state) { $problems += 'une migration rejouée change le projet' }
     if ($problems) { Write-Host "migration depuis la v0.7.2 : $($problems -join ' ; ')" -ForegroundColor Red; return 1 }
     Write-Host 'migration depuis la v0.7.2 : OK'
     0

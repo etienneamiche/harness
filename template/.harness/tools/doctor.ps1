@@ -104,12 +104,23 @@ if ($config.kind -ne 'root') {
 }
 
 # --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
-$agentsFile = Join-Path $root 'AGENTS.md'
-$imports = @(if (Test-Path -LiteralPath $agentsFile) { [regex]::Matches((Get-Content -LiteralPath $agentsFile -Raw), '(?m)^@(\.harness/\S+)') | ForEach-Object { $_.Groups[1].Value } })
-$lost = @($imports | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
-if ($lost) { Add-Result 'imports' 'FAIL' "AGENTS.md importe un fichier absent : $($lost -join ', ')" }
+# Tous les étages : AGENTS.md, puis chaque fichier importé. Un import se lit depuis le dossier du fichier qui le porte.
+$todo = [System.Collections.Generic.Queue[string]]::new([string[]] @('AGENTS.md'))
+$imports = [System.Collections.Generic.HashSet[string]]::new()
+$lost = [System.Collections.Generic.List[string]]::new()
+while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) {
+    $from = $todo.Dequeue()
+    foreach ($m in [regex]::Matches((Get-Content -LiteralPath (Join-Path $root $from) -Raw), '(?m)^@(?![~/])(\S+\.md)\s*$')) {
+        $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
+        $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
+        if (-not (Test-Path -LiteralPath $file)) { $lost.Add("$rel (dans $from)") }
+        elseif ($imports.Add($rel)) { $todo.Enqueue($rel) }
+    }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) { Add-Result 'imports' 'FAIL' 'AGENTS.md absent : aucune convention chargée (le restaurer par Git)' }
+elseif ($lost) { Add-Result 'imports' 'FAIL' "import d'un fichier absent : $($lost -join ', ')" }
 elseif ('.harness/conventions/core.md' -notin $imports) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
-else { Add-Result 'imports' 'OK' 'conventions importées par AGENTS.md' }
+else { Add-Result 'imports' 'OK' "$($imports.Count) fichiers importés depuis AGENTS.md" }
 
 # --- Subagents : modèle déclaré conforme à la liste blanche ----------------------
 $agentIssues = foreach ($file in Get-ChildItem (Join-Path $root '.claude' 'agents') -Filter *.md -ErrorAction SilentlyContinue) {
