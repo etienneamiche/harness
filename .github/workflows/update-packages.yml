@@ -21,6 +21,8 @@ jobs:
       pull-requests: write
       # L'état « délai de publication écoulé », posé sur la PR.
       statuses: write
+      # Renovate lit les issues du dépôt au démarrage : dans un dépôt privé, il s'arrête sans ce droit.
+      issues: read
     steps:
       - name: Mettre à jour les paquets
         shell: bash

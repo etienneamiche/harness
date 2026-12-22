@@ -622,6 +622,24 @@ exit 0
     $errors
 }
 
+# Les workflows que le harness pose pour la mise à jour des paquets, et les droits que chacun donne au workflow réutilisable.
+$callers = @(
+    @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'issues: read', 'actions: write' }
+    @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
+)
+
+# Ce plafond est exactement ce que demandent les jobs du workflow réutilisable (« read » compris dans « write »).
+function Test-CallerRights {
+    $errors = 0
+    foreach ($file in $callers) {
+        $asked = @(Select-String -Path (Join-Path $repo '.github' 'workflows' $file.Uses) -Pattern '^      ([a-z-]+: (?:read|write))$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        $asked = @($asked | Where-Object { $_ -notlike '*: read' -or ($_ -replace 'read$', 'write') -notin $asked })
+        if (Compare-Object $asked $file.Rights) { Write-Host "$($file.Uses) : droits demandés par ses jobs ($($asked -join ', ')) différents du plafond de $($file.Name)" -ForegroundColor Red; $errors++ }
+        else { Write-Host "$($file.Uses), droits de ses jobs : OK" }
+    }
+    $errors
+}
+
 # Un projet généré par une version publiée, puis mis à jour vers l'état courant : les migrations tournent, le travail du
 # projet reste, et le doctor passe. L'état courant (modifications non commitées comprises) devient une version v999.0.0
 # dans une copie du dépôt : Copier ne joue une migration que d'une version à une autre.
@@ -732,14 +750,12 @@ foreach ($name in $Scenario) {
         if (Test-CheckReport (Join-Path $work 'check-report')) { $failed++ }
         if (Test-PackageDispatch (Join-Path $work 'package-dispatch')) { $failed++ }
         if (Test-RenovateConfig) { $failed++ }
+        if (Test-CallerRights) { $failed++ }
     }
 
     # La mise à jour des paquets et ses contrôles : libs, un template, ou une app qui a un front React ou un back .NET.
     $hasPackages = $hasImages -or $k -in 'libs', 'template'
-    foreach ($file in @(
-        @{ Name = 'packages.yml'; Uses = 'update-packages.yml'; Rights = 'contents: write', 'pull-requests: write', 'statuses: write', 'actions: write' }
-        @{ Name = 'checks.yml'; Uses = 'check-repo.yml'; Rights = 'contents: read', 'statuses: write' }
-    )) {
+    foreach ($file in $callers) {
         $path = Join-Path $dest '.github' 'workflows' $file.Name
         $content = (Test-Path $path) ? (Get-Content $path -Raw) : ''
         # Les droits de l'appelant : il en manque un, et GitHub refuse de démarrer le workflow réutilisable.
