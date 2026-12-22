@@ -35,10 +35,16 @@ Combinaisons refusées par Copier : `game` sans `dotnet` et `react` ; `python` a
 
 ## Mettre à jour un projet
 
+La mise à jour se fait sur une branche `chore/harness-vX.Y.Z`, et sa PR est liée à une issue.
+
 ```powershell
-copier update --trust           # dans le dossier du projet
-.harness/tools/doctor.ps1        # vérifier le résultat
+# dans le dossier du projet, sans changement en cours
+copier update --trust --answers-file .copier-answers.harness.yml
+pwsh -NoProfile -File .harness/tools/doctor.ps1           # vérifier le résultat
 ```
+
+- **`--answers-file` est obligatoire** : sans cette option, Copier cherche `.copier-answers.yml` et s'arrête.
+- **`.harness/manifest.json` sort souvent en conflit.** Il contient l'empreinte des fichiers du harness, écrite à la fin de chaque rendu : il se régénère, il ne se fusionne pas. **Seulement dans ce cas**, résoudre d'abord les conflits des autres fichiers, vérifier qu'aucun fichier du harness ne garde une modification du projet, puis lancer `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` : ce script signe l'état présent, et le doctor ne verrait plus l'écart.
 
 ## Ce que le harness installe
 

@@ -29,10 +29,13 @@ function Add-Result([string] $Item, [string] $State, [string] $Detail = '') {
 }
 
 # --- Version ----------------------------------------------------------------------
-$answers = Get-Content (Join-Path $root '.copier-answers.harness.yml') -Raw
-$version = if ($answers -match '(?m)^_commit:\s*[''"]?([^''"\s]+)') { $Matches[1] } else { '' }
-$source = if ($answers -match '(?m)^_src_path:\s*[''"]?([^''"\s]+)') { $Matches[1] } else { '' }
-if (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
+$versionModule = Join-Path $root '.harness' 'hooks' 'HarnessVersion.psm1'
+$hasVersion = Test-Path -LiteralPath $versionModule
+if ($hasVersion) { Import-Module $versionModule -Force }
+$harness = $hasVersion ? (Get-HarnessSource $root) : @{ Version = ''; Source = '' }
+$version, $source = $harness.Version, $harness.Source
+if (-not $hasVersion) { Add-Result 'version' 'FAIL' '.harness/hooks/HarnessVersion.psm1 absent' }
+elseif (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
 elseif ($Offline -or -not $source) { Add-Result 'version' 'OK' "$version (dernière version non vérifiée)" }
 else {
     $url = $source -replace '^gh:', 'https://github.com/'
@@ -40,18 +43,25 @@ else {
         Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.TrimStart('v')) })
     $latest = $tags | Select-Object -Last 1
     if ($latest) {
-        $cacheDir = Join-Path ([IO.Path]::GetTempPath()) 'claude-harness'
-        New-Item -ItemType Directory -Force $cacheDir | Out-Null
-        @{ version = $latest; checked = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $cacheDir 'latest-version.json')
+        $cache = Get-LatestVersionCache $source
+        New-Item -ItemType Directory -Force (Split-Path $cache) | Out-Null
+        @{ version = $latest } | ConvertTo-Json | Set-Content $cache
     }
     if (-not $latest) { Add-Result 'version' 'WARN' "$version (dépôt source injoignable : $url)" }
-    elseif ($version -eq $latest) { Add-Result 'version' 'OK' "$version (à jour)" }
-    else { Add-Result 'version' 'WARN' "$version, dernière version : $latest (scripts/harness-sync.ps1)" }
+    else {
+        switch (Compare-HarnessVersion $version $latest) {
+            'late' { Add-Result 'version' 'WARN' "$version, dernière version : $latest (scripts/harness-sync.ps1)" }
+            'current' { Add-Result 'version' 'OK' "$version (à jour)" }
+            'ahead' { Add-Result 'version' 'OK' "$version (en avance sur $latest)" }
+            default { Add-Result 'version' 'OK' "$version (version inconnue, dernière version : $latest)" }
+        }
+    }
 }
 
 # --- Intégrité des fichiers du harness -------------------------------------------
 $manifestPath = Join-Path $root '.harness' 'manifest.json'
-if (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'write-manifest.ps1'))) { Add-Result 'fichiers du harness' 'FAIL' '.harness/tools/write-manifest.ps1 absent (restaurer : copier recopy)' }
+elseif (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
 else {
     $expected = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
     $actual = & (Join-Path $PSScriptRoot 'write-manifest.ps1') -Print
@@ -144,9 +154,12 @@ function Get-MissingPlugin {
 }
 $missingPlugins = @(Get-MissingPlugin)
 $pluginHint = if (Get-Command claude -ErrorAction SilentlyContinue) { '-Fix' } else { 'CLI claude absent du poste' }
-# HARNESS_SKIP_PLUGINS vaut aussi pour -Fix : `claude plugin install` réécrit settings.json (harness#4).
+# HARNESS_SKIP_PLUGINS vaut aussi pour -Fix.
 if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     Push-Location $root
+    # `claude plugin` réécrit settings.json dans un autre ordre, avec le même contenu : le fichier du harness est remis.
+    $settingsPath = Join-Path $root '.claude' 'settings.json'
+    $settingsBytes = [IO.File]::ReadAllBytes($settingsPath)
     try {
         # Un poste neuf ne connaît pas les marketplaces déclarées dans settings.json : sans elles, l'installation échoue.
         $errors = @(
@@ -160,7 +173,7 @@ if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Comm
             }
         )
     }
-    finally { Pop-Location }
+    finally { [IO.File]::WriteAllBytes($settingsPath, $settingsBytes); Pop-Location }
     # Le registre fait foi, pas la réponse de claude.
     $missingPlugins = @(Get-MissingPlugin)
     # Une panne réseau fait échouer chaque marketplace avec le même message : une seule fois suffit.
