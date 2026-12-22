@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
+
 ### Corrigé
 - **Installation des plugins** (#4) : `claude plugin install` réécrivait `.claude/settings.json` dans une autre mise en forme, ce que la mise à jour suivante prenait pour une modification du projet. `post-install.ps1` et `doctor.ps1 -Fix` remettent le fichier tel qu'il était.
 - **Avis de nouvelle version** (#56, #50) : le doctor et le message de début de session n'annoncent plus une mise à jour à un projet en avance sur le dernier tag, ni d'après les tags d'un autre dépôt source.
