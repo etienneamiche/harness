@@ -9,6 +9,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ### Corrigé
 - **Fichier retiré du harness** (#156) : après une mise à jour qui supprime un fichier, le doctor le croyait effacé à la main. Le manifeste oublie maintenant les fichiers que la mise à jour a retirés, et eux seuls.
+- **Installation des plugins** (#4) : `claude plugin install` réécrivait `.claude/settings.json` dans une autre mise en forme, ce que la mise à jour suivante prenait pour une modification du projet. `post-install.ps1` et `doctor.ps1 -Fix` remettent le fichier tel qu'il était.
+- **Avis de nouvelle version** (#56, #50) : le doctor et le message de début de session n'annoncent plus une mise à jour à un projet en avance sur le dernier tag, ni d'après les tags d'un autre dépôt source.
+- **Mise à jour d'un projet** (#3, #11) : le README et le fichier de réponses donnent la commande complète, la branche à créer et le sort du manifeste.
 - **Mises à jour de paquets d'un dépôt privé** (#149) : Renovate s'arrêtait au démarrage, faute de pouvoir lire les issues du dépôt. Le workflow et le `packages.yml` des projets donnent maintenant `issues: read`. **À la mise à jour** : rien à faire pour un projet installé depuis une version publiée. Un projet installé depuis une version de développement appelle le workflow de `main` : GitHub refuse de démarrer son passage tant que `copier update` n'a pas ajouté ce droit à son `packages.yml`.
 - **Scripts `test`, `lint` et `build`** (#150) : les conventions les annonçaient comme des fichiers du harness, qui ne les livre pas. Ils sont propres au projet, et facultatifs, sauf `scripts/test.ps1` dans un template, et `structural-watch` ne les prend plus pour des blocs venus d'un template.
 - **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
