@@ -6,13 +6,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [0.8.0] - 2026-12-22
 
-La mise à jour d'un projet devient fiable de bout en bout, un changement utile remonte vers son template par `/upstream`, et les défauts trouvés en équipant un poste neuf sont corrigés. **À la mise à jour** : `.harness/agents/` devient `.harness/conventions/` ; `copier update --trust` corrige lui-même l'import dans `AGENTS.md`. Le doctor échoue si cet import ne mène à rien.
+La mise à jour d'un projet devient fiable de bout en bout, un changement utile remonte vers son template par `/upstream`, et les défauts trouvés en équipant un poste neuf sont corrigés. **À la mise à jour** : `.harness/agents/` devient `.harness/conventions/` ; la mise à jour corrige elle-même l'import dans `AGENTS.md`, et le doctor échoue si cet import ne mène à rien. La commande complète est dans le README, « Mettre à jour un projet ». Un projet en retard de plusieurs versions applique aussi les notes des versions traversées, dont celle de la 0.7.0 (réglage Actions du dépôt).
 
 ### Ajouté
 - **Skill `/upstream`** (#154) : remonte vers son template, ou vers le harness, un changement fait dans un projet. Il trie ce qui vaut pour tous, le fait valider, le porte dans la source et y ouvre une PR. L'outil `.harness/tools/upstream-diff.ps1` montre ce que le projet a changé par rapport à la version installée, sans rien écrire. **À la mise à jour** : rien à faire.
 
 ### Modifié
-- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import qui ne mène à rien, dans `AGENTS.md` ou dans un fichier qu'il importe. **À la mise à jour** : `copier update --trust` corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md` par une migration. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
+- **`.harness/agents/` devient `.harness/conventions/`** (#156) : ce dossier contient les conventions, et se confondait avec `.claude/agents/`, celui des subagents. Le doctor signale désormais un import qui ne mène à rien, dans `AGENTS.md` ou dans un fichier qu'il importe. **À la mise à jour** : une migration (`--trust`) corrige l'import dans `AGENTS.md` et `ARCHITECTURE.md`. Un autre fichier du projet qui cite l'ancien chemin se corrige à la main.
 
 ### Corrigé
 - **Fichier retiré du harness** (#156) : après une mise à jour qui supprime un fichier, le doctor le croyait effacé à la main. Le manifeste oublie maintenant les fichiers que la mise à jour a retirés, et eux seuls.
@@ -23,6 +23,7 @@ La mise à jour d'un projet devient fiable de bout en bout, un changement utile 
 - **Scripts `test`, `lint` et `build`** (#150) : les conventions les annonçaient comme des fichiers du harness, qui ne les livre pas. Ils sont propres au projet, et facultatifs, sauf `scripts/test.ps1` dans un template, et `structural-watch` ne les prend plus pour des blocs venus d'un template.
 - **Premier envoi des images d'une app** (#147) : `publish-app.yml` retente deux fois un envoi refusé par GHCR, qui refuse souvent le premier envoi d'un nouveau paquet. Un refus durable arrête toujours le workflow, en nommant l'image.
 - **Plugins sur un poste neuf** (#142) : `doctor.ps1 -Fix` et l'installation du harness ajoutent les marketplaces déclarées dans `settings.json` avant d'installer les plugins ; sans elles, l'installation échouait. Après `-Fix`, le doctor relit le registre au lieu d'afficher « OK » d'office : un plugin toujours absent reste un échec, avec la raison donnée par `claude`. La marketplace officielle d'Anthropic est désormais déclarée.
+- **Autotest des secrets avec age 1.4** (#144) : `doctor.ps1 -Deep` échouait sur un poste équipé de `sops` et d'age 1.4, qui crée par défaut une clé post-quantique. L'autotest demande une clé classique, et accepte aussi une version d'age plus ancienne.
 - **Garde-fous coupés par un réglage local** (#53) : `config-protection` protège aussi `.claude/settings.local.json` et le `.claude/settings.json` d'un dossier parent. Un agent ne peut plus y écrire `disableAllHooks`, `HARNESS_HOOK_PROFILE` ou `HARNESS_DISABLED_HOOKS` pour lever un refus. Le doctor avertit quand un de ces réglages est présent dans le réglage local du projet ou dans le réglage utilisateur, et nomme le fichier.
 
 ## [0.7.2] - 2026-12-17
