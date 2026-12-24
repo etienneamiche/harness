@@ -39,7 +39,7 @@ docs/                       la doc
 
 `stop-checks` lance `.harness/modules/infra/lint.ps1` sur les fichiers modifiés, et bloque la fin du tour tant qu'une erreur reste :
 
-- `tofu/` : `tofu fmt -check` sur les `.tf` modifiés, puis `tofu validate` et `tflint` dans chaque dossier où un `.tf` a été modifié, ajouté, supprimé ou renommé. `validate` a besoin d'un `tofu init` fait une fois dans le dossier ; le lint ne le lance pas, il dit de le faire. Une sortie qui cite un `*.tfvars` est masquée, car elle peut en contenir une ligne : l'utilisateur corrige le fichier et relance la commande lui-même ;
+- `tofu/` : `tofu fmt -check` sur les `.tf` modifiés, puis `tofu validate` et `tflint` (sans sa règle `terraform_required_version`, qui réclame un réglage ignoré par OpenTofu) dans chaque dossier où un `.tf` a été modifié, ajouté, supprimé ou renommé. `validate` a besoin d'un `tofu init` fait une fois dans le dossier ; le lint ne le lance pas, il dit de le faire. Une sortie qui cite un `*.tfvars` est masquée, car elle peut en contenir une ligne : l'utilisateur corrige le fichier et relance la commande lui-même ;
 - `clusters/` : `kubeconform -strict` sur les manifestes (les fichiers qui ont une clé `kind:`), avec les schémas des CRD du catalogue datree. Un schéma introuvable est ignoré ;
 - tout le YAML : `yamllint`, avec la config `.yamllint` du dépôt, ou à défaut une config compatible avec ansible-lint ;
 - `ansible/` : `ansible-lint --offline`, dans WSL (distribution `HARNESS_WSL_DISTRO`, `Ubuntu` par défaut). Des collections ou des rôles absents : il dit de lancer `ansible-galaxy install -r ansible/requirements.yml` dans WSL, ce qui demande l'accord de l'utilisateur (`infra-guard`).
@@ -49,7 +49,7 @@ Aucun outil ne lit les fichiers protégés du harness, les fichiers de secrets (
 ## OpenTofu
 
 - **Plan enregistré, puis apply de ce plan** : `tofu plan -out=<périmètre>.tfplan`, relu, puis `tofu apply <périmètre>.tfplan`. Jamais d'`apply` sans plan, ni d'`-auto-approve` sur un plan que l'utilisateur n'a pas vu.
-- **Versions figées** : `required_version` et `required_providers` avec une version exacte, et `.terraform.lock.hcl` commité.
+- **Versions figées** : la version d'OpenTofu par `language { compatible_with { opentofu = "~> 1.13.0" } }` (correctifs de la 1.13 seulement), `required_providers` avec une version exacte, et `.terraform.lock.hcl` commité. Pas de `terraform { required_version }` : depuis la 1.12, OpenTofu l'ignore dans un `.tf`, sans avertir.
 - **L'état et les plans ne vont jamais dans Git** (le bloc `.gitignore` du harness ignore `*.tfstate`, `*.tfplan`, `*.tfvars` et `.terraform/`), et un agent ne lit jamais un `*.tfstate`, un `*.tfplan`, un `*.tfvars` ni un `*.tfvars.json` : ils contiennent des secrets en clair. Les valeurs sensibles arrivent par l'environnement (`sops exec-env`).
 - `tofu fmt` avant chaque commit.
 

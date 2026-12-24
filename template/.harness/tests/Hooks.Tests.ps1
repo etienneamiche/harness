@@ -2197,7 +2197,8 @@ exit [int] $code
         $r.Code | Should -Be 0
         @($r.Calls | Where-Object { $_ -match '^tofu fmt -check' }).Count | Should -Be 2
         @($r.Calls | Where-Object { $_ -match '^tofu validate' }).Count | Should -Be 2
-        @($r.Calls | Where-Object { $_ -match '^tflint' }).Count | Should -Be 2
+        # OpenTofu ignore required_version : tflint ne doit pas le réclamer.
+        @($r.Calls | Where-Object { $_ -match '^tflint .*--disable-rule=terraform_required_version' }).Count | Should -Be 2
         $r.Calls | Should -Not -Match 'init'
     }
     It 'tofu validate sans init dit de lancer tofu init, sans le lancer' {
