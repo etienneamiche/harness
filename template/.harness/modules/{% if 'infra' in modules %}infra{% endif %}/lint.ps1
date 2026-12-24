@@ -178,7 +178,9 @@ switch ($Tool) {
                 elseif ($r.Code -ne 0) { Add-ToolProblem "tofu validate ($($t.Dir))" $r.Output $t.Dir }
             }
             if ($present.tflint) {
-                $r = Invoke-Tool $dir { tflint --no-color }
+                # Règle active par défaut, mais OpenTofu ignore required_version dans un .tf depuis
+                # la 1.12 : la version se fixe par `language { compatible_with }`.
+                $r = Invoke-Tool $dir { tflint --no-color --disable-rule=terraform_required_version }
                 if ($r.Code -ne 0) { Add-ToolProblem "tflint ($($t.Dir))" $r.Output $t.Dir }
             }
         }

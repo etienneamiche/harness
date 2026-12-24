@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Corrigé
+- **Version d'OpenTofu dans le module `infra`** (#162) : les conventions demandaient `required_version`, qu'OpenTofu ignore dans un `.tf` depuis la 1.12. Elles demandent `language { compatible_with { opentofu = "~> 1.13.0" } }`, et le lint ne lance plus la règle `terraform_required_version` de tflint, qui refusait un module sans `required_version`. **À la mise à jour** : dans un projet `infra`, remplacer `required_version` par ce bloc dans chaque module de `tofu/` ; il demande OpenTofu 1.12 ou plus.
+
 ## [0.8.0] - 2026-12-22
 
 La mise à jour d'un projet devient fiable de bout en bout, un changement utile remonte vers son template par `/upstream`, et les défauts trouvés en équipant un poste neuf sont corrigés. **À la mise à jour** : `.harness/agents/` devient `.harness/conventions/` ; la mise à jour corrige elle-même l'import dans `AGENTS.md`, et le doctor échoue si cet import ne mène à rien. La commande complète est dans le README, « Mettre à jour un projet ». Un projet en retard de plusieurs versions applique aussi les notes des versions traversées, dont celle de la 0.7.0 (réglage Actions du dépôt).
