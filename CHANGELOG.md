@@ -5,7 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Modifié
-- **Authelia au lieu d'Authentik** (#163) : les conventions `dotnet`, `react` et `game` décrivent le SSO du homelab tel qu'il est. En `forward-auth`, l'API lit les quatre en-têtes `Remote-*`, avec `MarbleStudio.Hosting` 0.5.0 ou plus. **À la mise à jour** : une app en `forward-auth` monte cette bibliothèque en même temps.
+- **Authelia au lieu d'Authentik** (#163) : les conventions `dotnet`, `react` et `game` décrivent le SSO du homelab tel qu'il est. En `forward-auth`, l'API lit les quatre en-têtes `Remote-*`, avec `MarbleStudio.Hosting` 0.5.0 ou plus. **À la mise à jour** : une app en `forward-auth` monte cette bibliothèque en même temps. L'identifiant de l'utilisateur y devient le nom de son compte Authelia : les identifiants déjà enregistrés par l'app ne correspondent plus.
 
 ### Corrigé
 - **Version d'OpenTofu dans le module `infra`** (#162) : les conventions demandaient `required_version`, qu'OpenTofu ignore dans un `.tf` depuis la 1.12. Elles demandent `language { compatible_with { opentofu = "~> 1.13.0" } }`, et le lint ne lance plus la règle `terraform_required_version` de tflint, qui refusait un module sans `required_version`. **À la mise à jour** : dans un projet `infra`, remplacer `required_version` par ce bloc dans chaque module de `tofu/` ; il demande OpenTofu 1.12 ou plus.

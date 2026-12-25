@@ -108,10 +108,10 @@ backend/
 Pour une app créée avec l'option `auth` de `template-dotnet` ; sans elle, l'API est ouverte.
 
 - **Toute route exige un utilisateur connecté par défaut** (politique de repli). L'accès anonyme se déclare explicitement par `.AllowAnonymous()`.
-- Mode `oidc` : validation du jeton d'accès d'Authelia (`JwtBearer`), que son client doit émettre en JWT : il est opaque par défaut.
+- Mode `oidc`, **pas encore essayé avec Authelia** : validation de son jeton d'accès (`JwtBearer`). Il est opaque par défaut : le client enregistré dans la configuration d'Authelia (`homelab`) doit demander des JWT.
 - Mode `forward-auth` : identité lue dans les en-têtes posés par Authelia. **Ils ne sont fiables qu'à deux conditions, toutes deux nécessaires** :
   1. une NetworkPolicy ne laisse que Traefik joindre l'app ;
-  2. **chaque** route de Traefik vers l'app applique le middleware *forward-auth*, dont `authResponseHeaders` liste les quatre en-têtes lus (`Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups`) : leurs valeurs remplacent alors celles du client. Une route sans ce middleware (un *webhook* public, par exemple) laisserait un client se déclarer n'importe qui.
+  2. **chaque** route de Traefik vers l'app applique le middleware *forward-auth*, dont `authResponseHeaders` liste les quatre en-têtes lus par `MarbleStudio.Hosting` **0.5.0 ou plus** (`Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups`) : leurs valeurs remplacent alors celles du client. Une version plus ancienne lit d'autres en-têtes, que Traefik laisserait passer : elle ne s'utilise pas dans ce mode. Une route sans ce middleware (un *webhook* public, par exemple) laisserait un client se déclarer n'importe qui.
 - En local, `MarbleStudio.Hosting` connecte un utilisateur fictif (`appsettings.Local.json`, mode `Local`, refusé dans tout autre environnement).
 - **`ICurrentUser`** (fourni par `MarbleStudio.Hosting`) est le seul accès à l'identité : identifiant, email, nom, rôles, permissions. Personne ne lit `HttpContext` ailleurs.
 - **Rôles** : groupes Authelia `<app>-<rôle>` (`factures-admin`…), reçus dans le jeton ou dans les en-têtes. **Permissions** : définies par l'app (`Invoices.Read`, `Invoices.Write`…), déclarées avec les rôles qui les donnent dans `Shared/Permissions.cs`, vérifiées sur la route : `.RequirePermission(Permissions.Invoices.Write)`. **Le code ne teste jamais un rôle**, toujours une permission.
