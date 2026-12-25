@@ -4,7 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.8.1] - 2026-12-25
+
+Les conventions décrivent la plateforme réelle : Authelia pour la connexion, et un chart commun dans `homelab`. **À la mise à jour** : une app en `forward-auth` monte `MarbleStudio.Hosting`, et un projet `infra` remplace `required_version` (détails ci-dessous).
+
 ### Modifié
+- **`deploy/` ne contient que `values.yaml`** (#165) : les réglages de l'app, pour le chart commun que `homelab` héberge. **À la mise à jour** : rien à faire.
 - **Authelia au lieu d'Authentik** (#163) : les conventions `dotnet`, `react` et `game` décrivent le SSO du homelab tel qu'il est. En `forward-auth`, l'API lit les quatre en-têtes `Remote-*`, avec `MarbleStudio.Hosting` 0.5.0 ou plus. **À la mise à jour** : une app en `forward-auth` monte cette bibliothèque en même temps. L'identifiant de l'utilisateur y devient le nom de son compte Authelia : les identifiants déjà enregistrés par l'app ne correspondent plus.
 
 ### Corrigé
