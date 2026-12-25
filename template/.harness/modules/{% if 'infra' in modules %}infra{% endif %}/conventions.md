@@ -65,7 +65,7 @@ Aucun outil ne lit les fichiers protégés du harness, les fichiers de secrets (
 ## Kubernetes et GitOps
 
 - **Manifestes déclaratifs** sous `clusters/<cluster>/`. Les images et les charts ont une version figée, jamais `latest`.
-- Une app se déploie par sa configuration dans `clusters/<cluster>/apps/<app>/` et le chart commun, pas par des manifestes écrits à la main.
+- Une app se déploie par sa configuration dans `clusters/<cluster>/apps/<app>/` et le chart commun, pas par des manifestes écrits à la main. Ce dossier fait foi pour ce qui touche au cluster (version, exposition, secrets, base) ; le `deploy/values.yaml` du dépôt de l'app règle le reste.
 
 ## Secrets : SOPS + age
 
