@@ -2,8 +2,9 @@
 {%- set parts = c[1:].split('.') -%}
 {%- set is_release = c.startswith('v') and parts | length == 3 and (parts | select('ne', '') | list | length == 3) and c[1:].replace('.', '').isdigit() -%}
 {%- set harness_ref = c if is_release else 'main' -%}
-# Met à jour les paquets npm et NuGet de ce dépôt, chaque lundi : une PR pour les versions mineures et les
-# correctifs, une par version majeure. Jamais de fusion automatique. Se lance aussi à la main (onglet Actions).
+# Met à jour les paquets npm et NuGet et les images de base de ce dépôt, chaque lundi : une PR pour les correctifs et les
+# dépendances de dev, fusionnée seule quand ses contrôles sont verts, une pour les autres versions mineures, une par
+# version majeure. Se lance aussi à la main (onglet Actions).
 # Fichier géré par le harness. Renovate et sa configuration vivent dans le workflow réutilisable du harness, épinglé
 # sur sa version.
 name: packages

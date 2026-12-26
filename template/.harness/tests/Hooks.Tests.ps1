@@ -669,6 +669,29 @@ Describe 'merge-pr.ps1' {
         $r.Output | Should -Match '--squash'
         $r.Output | Should -Match '--delete-branch'
     }
+    It 'pose le statut auditor du commit revu avant de fusionner' {
+        Approve
+        $r = Invoke-MergePr $script:Ok
+        $r.Output | Should -Match "statuses/$($script:Head) -f state=success -f context=auditor"
+        $r.Output.IndexOf('context=auditor') | Should -BeLessThan $r.Output.IndexOf('gh pr merge')
+    }
+    It '-StatusOnly pose le statut <State> pour <Verdict>, sans fusionner' -ForEach @(@{ Verdict = 'approve'; State = 'success' }, @{ Verdict = 'changes'; State = 'failure' }) {
+        Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=$Verdict -->")
+        $r = Invoke-MergePr @('-Pr', '7', '-StatusOnly')
+        $r.Code | Should -Be 0
+        $r.Output | Should -Match "state=$State -f context=auditor"
+        $r.Output | Should -Not -Match 'pr merge'
+    }
+    It '-StatusOnly ne pose rien <Label>' -ForEach @(
+        @{ Label = 'sans revue'; Body = 'LGTM'; Author = 'me' }
+        @{ Label = 'pour un marqueur d''un autre compte'; Body = '<!-- auditor: sha=a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 verdict=approve -->'; Author = 'inconnu' }
+        @{ Label = 'pour une revue d''un commit plus ancien'; Body = '<!-- auditor: sha=0000000aaaaaaa1111111bbbbbbb2222222ccccc verdict=approve -->'; Author = 'me' }
+    ) {
+        Set-Pr @(Comment $Body $Author)
+        $r = Invoke-MergePr @('-Pr', '7', '-StatusOnly')
+        $r.Code | Should -Be 1
+        $r.Output | Should -Not -Match 'context=auditor'
+    }
     It 'refuse une PR sans revue' { Set-Pr @(Comment 'LGTM'); (Invoke-MergePr $script:Ok).Code | Should -Be 1 }
     It 'ignore un marqueur posé par un autre compte GitHub' {
         Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->" 'inconnu')

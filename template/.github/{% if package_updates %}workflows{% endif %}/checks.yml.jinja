@@ -2,15 +2,21 @@
 {%- set parts = c[1:].split('.') -%}
 {%- set is_release = c.startswith('v') and parts | length == 3 and (parts | select('ne', '') | list | length == 3) and c[1:].replace('.', '').isdigit() -%}
 {%- set harness_ref = c if is_release else 'main' -%}
-# Contrôle ce dépôt (lint, types, build, tests) sur une branche. Lancé par packages.yml sur chaque PR de mise à jour
-# des paquets, ou à la main (onglet Actions).
+# Contrôle ce dépôt : secrets, harness, lint, types, build et tests. Sur chaque PR, et à la main (onglet Actions). GitHub ne
+# lance rien sur les PR qu'ouvre Renovate : packages.yml le fait à sa place.
 # Fichier géré par le harness. Les contrôles vivent dans le workflow réutilisable du harness, épinglé sur sa version.
 name: checks
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions: {}
+
+# Un nouveau commit rend les contrôles du précédent inutiles.
+concurrency:
+  group: checks-{% raw %}${{ github.ref }}{% endraw %}
+  cancel-in-progress: true
 
 jobs:
   checks:

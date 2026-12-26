@@ -1,11 +1,12 @@
 # Contrôle un dépôt à un commit donné : workflow réutilisable, appelé par le `checks.yml` que le harness pose.
-# `update-packages.yml` le lance sur chaque branche de Renovate ; il se lance aussi à la main, sur toute branche.
+# Il tourne sur chaque PR ; `update-packages.yml` le lance aussi sur chaque branche de Renovate, et il se lance à la main.
 #
 # Les contrôles se déduisent du dépôt : `scripts/test.ps1` pour un template, sinon le front (frontend/ ou node/) et
 # le back (backend/ ou dotnet/). Ils exécutent le code des dépendances : lecture seule, aucun secret.
 #
 # GitHub n'affiche pas sur une PR les contrôles d'un workflow lancé à la demande : le dernier job pose donc leur
-# résultat en statut du commit, que la PR affiche. Lui seul écrit, et il n'exécute aucun code du dépôt.
+# résultat en statut du commit, `checks`, que la PR affiche et que la protection de main exige. Lui seul écrit, et il
+# n'exécute aucun code du dépôt.
 name: check-repo
 
 on:
@@ -50,6 +51,44 @@ jobs:
             echo "node=$node"
             echo "dotnet=$dotnet"
           } >> "$GITHUB_OUTPUT"
+
+  repository:
+    name: Secrets et harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Installer gitleaks
+        shell: bash
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum --check --quiet
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Chercher un secret dans l'historique
+        run: gitleaks git --redact --no-banner .
+      # Les fichiers du harness, ses hooks et ses agents, tels qu'installés : une modification à la main se voit ici.
+      - name: Contrôler le harness du dépôt
+        shell: bash
+        env:
+          HARNESS_SKIP_PLUGINS: '1'
+        run: |
+          set -euo pipefail
+          if [[ ! -f .harness/tools/doctor.ps1 ]]; then echo 'pas de harness dans ce dépôt'; exit 0; fi
+          # Réglé sur chaque poste à l'installation, jamais dans le dépôt.
+          git config core.hooksPath .harness/githooks
+          pwsh -NoProfile -File .harness/tools/doctor.ps1 -Offline
 
   node:
     name: Front et paquets npm
@@ -178,7 +217,7 @@ jobs:
 
   report:
     name: Résultat sur la PR
-    needs: [resolve, node, dotnet, template]
+    needs: [resolve, repository, node, dotnet, template]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -191,20 +230,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
+          # Sur une PR, github.sha est une fusion d'essai : le statut va au dernier commit de la branche.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           # Un job sauté est une brique absente du dépôt ; tout autre résultat que le succès est un échec.
           state=success description='Contrôles du dépôt réussis'
-          # Dans l'ordre de needs : resolve seul a tourné.
-          if [[ "$RESULTS" == 'success skipped skipped skipped' ]]; then description='Rien à contrôler : ni template, ni front, ni back'; fi
+          ran=0
           for result in $RESULTS; do
+            if [[ "$result" != skipped ]]; then ran=$((ran + 1)); fi
             if [[ "$result" != success && "$result" != skipped ]]; then
               state=failure description='Contrôles du dépôt en échec'
             fi
           done
+          # Deux jobs tournent toujours, resolve et repository : eux seuls, c'est un dépôt sans brique.
+          if [[ "$state" == success && "$ran" -le 2 ]]; then description='Secrets et harness contrôlés ; ni template, ni front, ni back'; fi
           gh api --method POST "repos/$REPOSITORY/statuses/$COMMIT" -f state="$state" -f context=checks \
             -f description="$description" -f target_url="$RUN_URL" --silent
           echo "$description" >> "$GITHUB_STEP_SUMMARY"
