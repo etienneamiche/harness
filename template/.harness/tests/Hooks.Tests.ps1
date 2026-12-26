@@ -1135,11 +1135,12 @@ Describe 'règles d''information' {
         BeforeAll {
             # Copie jetable du harness, avec un module factice dont le contrôle échoue en disant
             # sur quel dossier il a tourné : aucune dépendance (pnpm, Biome) n'est nécessaire.
-            function New-RootsCopy {
+            function New-RootsCopy([string] $From = (Join-Path $script:Root '.harness')) {
                 $copy = Join-Path ([IO.Path]::GetTempPath()) "harness-roots-$([guid]::NewGuid())"
                 New-Item -ItemType Directory -Force $copy | Out-Null
-                Copy-Item (Join-Path $script:Root '.harness') $copy -Recurse
-                Get-ChildItem (Join-Path $copy '.harness' 'modules') -Directory | Remove-Item -Recurse -Force
+                Copy-Item $From $copy -Recurse
+                # Absent d'un projet sans module : Git ne garde pas un dossier vide.
+                Remove-Item (Join-Path $copy '.harness' 'modules') -Recurse -Force -ErrorAction Ignore
                 $fake = Join-Path $copy '.harness' 'modules' 'fake'
                 New-Item -ItemType Directory -Force $fake | Out-Null
                 @{
@@ -1169,6 +1170,20 @@ Describe 'règles d''information' {
                 $r.Reason | Should -Match 'ran in node'
             }
             finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'se joue aussi depuis un projet sans dossier de modules' {
+            $source = Join-Path ([IO.Path]::GetTempPath()) "harness-nomodules-$([guid]::NewGuid())"
+            $copy = $null
+            try {
+                New-Item -ItemType Directory -Force $source | Out-Null
+                Copy-Item (Join-Path $script:Root '.harness') $source -Recurse
+                Remove-Item (Join-Path $source '.harness' 'modules') -Recurse -Force -ErrorAction Ignore
+                $copy = New-RootsCopy (Join-Path $source '.harness')
+                New-Item -ItemType Directory -Force (Join-Path $copy 'node') | Out-Null
+                Set-Content (Join-Path $copy 'node' 'a.ts') 'export {};'
+                (Invoke-Stop $copy).Reason | Should -Match 'fake \(node\)'
+            }
+            finally { Remove-Item @($source, $copy | Where-Object { $_ }) -Recurse -Force }
         }
         It 'lance une passe par dossier modifié' {
             $copy = New-RootsCopy

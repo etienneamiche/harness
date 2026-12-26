@@ -394,7 +394,7 @@ function Test-CheckBricks([string] $Dir) {
         @{ Name = 'libs'; Expect = 'template= node=node dotnet=dotnet'; Files = 'node/package.json', 'dotnet/Libs.slnx' }
         @{ Name = 'template'; Expect = 'template=true node= dotnet='; Files = 'copier.yml', 'scripts/test.ps1' }
         @{ Name = 'template sans tests'; Reason = 'template sans scripts/test.ps1'; Files = , 'copier.yml' }
-        @{ Name = 'dépôt sans brique'; Reason = 'rien à contrôler'; Files = , 'README.md' }
+        @{ Name = 'dépôt sans brique'; Expect = 'template= node= dotnet='; Files = , 'README.md' }
     )
     $errors = 0
     foreach ($c in $cases) {
@@ -416,18 +416,19 @@ function Test-CheckReport([string] $Dir) {
     $script = Join-Path $Dir 'report.sh'
     [IO.File]::WriteAllText($script, "gh() { echo `"gh `$*`" >> `"`$GH_LOG`"; }`n" + (Get-WorkflowStepScript 'report' 'check-repo.yml'))
     $cases = @(
-        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success' }
+        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success'; Text = 'Contrôles du dépôt réussis' }
+        @{ Name = 'dépôt sans brique'; Results = 'success skipped skipped skipped'; Bricks = ''; State = 'success'; Text = 'Rien à contrôler' }
         @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure' }
         @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure' }
-        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure' }
+        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; Bricks = ''; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
     )
     $errors = 0
     foreach ($c in $cases) {
         $log = Join-Path $Dir 'gh.log'
         Set-Content $log ''
-        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
+        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; BRICKS = $c.Bricks ?? 'frontend'; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
         $calls = @(Get-Content $log | Where-Object { $_ })
-        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks ")
+        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks -f description=$($c.Text)")
         if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
         else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }
