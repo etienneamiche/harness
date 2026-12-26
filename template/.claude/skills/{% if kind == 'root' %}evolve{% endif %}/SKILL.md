@@ -17,7 +17,7 @@ Un besoin nouveau s'ajoute **une fois, au centre**, et profite ensuite à tous l
 - **Le besoin, pas la solution.** « Il me faut Redis » cache un besoin : un cache partagé, une file d'attente, un verrou. Demander ce que l'app doit faire, avec quelle charge, et ce qui se passe si la donnée est perdue. Poser seulement les questions qui manquent, en un seul message numéroté, puis attendre la réponse.
 - **Qui le demande** : le projet et l'issue d'où vient le besoin, et ceux qui en profiteraient. Un seul projet suffit. Si aucun n'en a besoin aujourd'hui, le dire et proposer d'attendre : c'est du travail sans usage.
 - **Le besoin est peut-être déjà noté ou décidé.** Lire `docs/adr/` et la section « En réserve » de `docs/ROADMAP.md`, puis chercher les issues ouvertes (propriétaire : `owner` de `repos.yaml`) :
-  - `gh issue list -R <propriétaire>/services --state open --label feature --search 'Manque de l''écosystème in:title'` : la file que remplissent `/retro` et `/homelab`. Une issue du même sujet est **l'issue d'origine** : garder son numéro ;
+  - `gh issue list -R <propriétaire>/services --state open --label feature --search 'Manque de l''écosystème in:title'` : la file que remplit `/retro`. Chercher aussi par le sujet (`--search '<mots-clés>'`), pour une issue titrée autrement. Une issue du même sujet est **l'issue d'origine** : garder son numéro ;
   - `gh issue list -R <propriétaire>/harness --state open --label harness-update` et `gh issue list -R <propriétaire>/homelab --state open --label infra` : le changement y est peut-être déjà prévu.
 
   Une décision prise ne se rouvre pas sans fait nouveau.
@@ -37,7 +37,7 @@ Deux fichiers :
 `architect` a les outils d'écriture. Noter d'abord l'état de la racine **et de chaque clone**, que Git ne montre pas depuis la racine, par l'outil PowerShell :
 
 ```
-'.', (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { $_ } | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
+@('.') + (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
 ```
 
 Puis appeler le subagent `architect`, **sans paramètre `model`** :
@@ -61,7 +61,7 @@ Relire ce qu'il rend :
 - la mémoire prise tient dans ce que le catalogue donne de libre, avec la marge de `rules.md` ;
 - **`services` est public** : l'ADR ne contient ni adresse, ni nom d'hôte, ni détail d'infra. Ce qui en relève va dans un ADR de `homelab` (`homelab/docs/adr/`), que celui de `services` cite sans le recopier.
 
-Vérifier aussi qu'`architect` n'a rien écrit : relancer la commande d'état, et comparer dépôt par dépôt. Un fichier apparu se signale à l'utilisateur, avant toute suite.
+Vérifier aussi qu'`architect` n'a rien écrit : relancer la commande d'état, et comparer dépôt par dépôt. À la racine, un fichier hors de la liste blanche du `.gitignore` n'y paraît pas : une comparaison sans écart ne prouve pas tout. Un fichier apparu se signale à l'utilisateur, avant toute suite.
 
 ## 4. Faire décider
 
@@ -84,8 +84,8 @@ Les Notes citent l'ADR, les issues dont celle-ci dépend, et l'issue d'origine s
 
 ## 5. Écrire et publier
 
-1. **L'ADR d'abord.** Sa PR a besoin d'une issue sur `services` : l'issue d'origine, sinon une issue `feature` « ADR : <décision> », créée par le brief ci-dessous. S'il y a des scripts racine à changer, ils ont leur propre issue. Écrire l'ADR sur une branche, et corriger dans la même PR ce qu'il contredit : cadrage, roadmap, `rules.md`. Puis `/ship`, `/audit-pr` et la fusion, qui ferme l'issue.
-2. **Les autres issues une fois l'ADR fusionné** : elles le citent par son adresse sur `main`. Les faire créer par `git-ops`, dans l'ordre, chaque corps validé étant dans un fichier hors du dépôt :
+1. **L'ADR d'abord.** Sa PR a besoin d'une issue sur `services` : l'issue d'origine, sinon une issue `feature` « ADR : <décision> », créée tout de suite avec le brief ci-dessous, pour elle seule. S'il y a des scripts racine à changer, ils ont leur propre issue. Écrire l'ADR sur une branche, et corriger dans la même PR ce qu'il contredit : cadrage, roadmap, `rules.md`. Puis `/ship`, `/audit-pr` et la fusion, qui ferme l'issue.
+2. **Les autres issues une fois l'ADR fusionné** : elles le citent par son adresse sur `main`. Le même brief à `git-ops`, dans l'ordre, chaque corps validé étant dans un fichier hors du dépôt :
 
    ```
    /evolve : crée les issues validées par l'utilisateur, dans l'ordre.
@@ -107,7 +107,7 @@ Les Notes citent l'ADR, les issues dont celle-ci dépend, et l'issue d'origine s
 
 Dépôts à modifier, dans l'ordre :
 1. <dépôt>#<n> <titre>
-Issue d'origine : <services#<n>, fermée par la PR de l'ADR | aucune>
+Issue d'origine : <services#<n>, <fermée par la PR de l'ADR | fermée avec la réponse | encore ouverte> | aucune>
 Mémoire prise sur le cluster : <~n Mio, reste ~n | aucune>
 Non vérifié : <… | rien>
 ```
