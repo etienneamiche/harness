@@ -29,12 +29,12 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
 1. **Reprendre ou commencer.** `drafts/<app>/` existe : lire ses documents, dire où le démarrage s'est arrêté, et reprendre au premier qui manque. Ne jamais réécrire un brouillon validé sans le demander.
 
    **Pas de brouillon, mais le dossier `<app>/` existe et son dépôt est sur GitHub** (`gh repo view <propriétaire>/<app>`) : la création s'est peut-être arrêtée après l'envoi, ses brouillons déjà rangés dans le dépôt. Ne pas relancer `new-project.ps1`. Lire `SPEC.md` et `ROADMAP.md` du projet, dire ce qui est fait et ce qui manque (rien, si tout y est : le dire et s'arrêter), puis reprendre dans cet ordre :
-   - l'entrée de `repos.yaml`, sans laquelle les autres scripts refusent le projet : absente, elle se reconstitue **depuis le projet**, dans la forme des autres entrées. L'archi, l'auth, le thème et les ports sont ceux de ses `.copier-answers.*.yml` et de son `compose.yaml` ; un port ne se choisit jamais. La faire valider, puis contrôler avec `scripts/harness-doctor.ps1`, qui compare les ports ;
+   - l'entrée de `repos.yaml`, sans laquelle les autres scripts refusent le projet : absente, elle se reconstitue **depuis le projet**, dans la forme des autres entrées. L'archi, l'auth, le thème et les ports se lisent dans les `.copier-answers.*.yml` de `frontend/` et de `backend/`, et le port de la base dans `backend/compose.yaml` ; un port ne se choisit jamais. La faire valider, puis contrôler avec `scripts/harness-doctor.ps1`, qui compare les ports ;
+   - les labels et le Project : `scripts/github-setup.ps1`, qui ne refait que ce qui manque. Avant les issues, qui ont besoin du label `feature` ;
    - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien, puis `ROADMAP.md`, où il vient d'écrire leurs numéros, par une PR du projet vers `develop` ;
-   - les labels et le Project : `scripts/github-setup.ps1`, qui ne refait que ce qui manque ;
    - la publication de `repos.yaml`, puis le statut de l'idée (étape 5).
 
-   Un dossier sans dépôt sur GitHub est un essai local (`-Local`) ou un reste : le dire, et demander quoi en faire.
+   Un dossier sans dépôt sur GitHub est un essai local (`-Local`) ou un reste : le dire, et demander quoi en faire. Une entrée de `repos.yaml` sans dossier est un projet pas encore cloné : proposer `scripts/pull-all.ps1`.
 2. **La source.**
    - Un numéro : la ligne de `project-ideas/IDEAS.md` et sa page. Sans page, proposer `/project-idea page <n>` d'abord. Une idée `lancée` a déjà son dépôt : le dire et s'arrêter. Une idée `abandonnée` ou `en pause` : demander confirmation.
    - Une description : chercher une idée proche dans `IDEAS.md`, et proposer d'en partir.
