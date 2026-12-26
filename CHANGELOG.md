@@ -5,10 +5,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Ajouté
-- **`checks.yml` tourne sur chaque PR** (#176), et plus seulement sur celles de Renovate. Il contrôle aussi les secrets de l'historique (gitleaks) et le harness du dépôt (doctor). **À la mise à jour** : dans un dépôt privé, ces minutes comptent dans le quota de GitHub.
-- **Statut `auditor`** (#176) : le verdict de l'auditeur se voit sur la PR, posé par `/audit-pr` (`merge-pr.ps1 -StatusOnly`), et au plus tard par `merge-pr.ps1` avant la fusion. **À la mise à jour** : rien à faire.
 - **Skill `/start-project`** (#168), à la racine `services` : démarre un projet depuis une idée ou une description. Spécification, archi, roadmap et infra se valident dans `drafts/<app>/`, puis `new-project.ps1` crée le dépôt et ouvre une issue par feature. **À la mise à jour** : rien à faire.
 - **Skill `/evolve`** (#167), à la racine `services` : pour un besoin que l'écosystème ne couvre pas. Il compare au catalogue, fait rédiger un ADR par `architect`, attend la décision, puis ouvre une issue par dépôt à modifier. **À la mise à jour** : rien à faire.
+- **Renovate fusionne seul les correctifs et les dépendances de dev** (#177) quand leurs contrôles sont verts, dans une PR à part, et suit les images de base des `Dockerfile` et des fichiers compose. **À la mise à jour** : rien à faire ; une PR `renovate/non-major` déjà ouverte est refaite au passage suivant.
+- **`checks.yml` tourne sur chaque PR** (#176), et plus seulement sur celles de Renovate. Il contrôle aussi les secrets de l'historique (gitleaks) et le harness du dépôt (doctor). **À la mise à jour** : dans un dépôt privé, ces minutes comptent dans le quota de GitHub.
+- **Statut `auditor`** (#176) : le verdict de l'auditeur se voit sur la PR, posé par `/audit-pr` (`merge-pr.ps1 -StatusOnly`), et au plus tard par `merge-pr.ps1` avant la fusion. **À la mise à jour** : rien à faire.
 
 ### Modifié
 - **`architect` lit le catalogue** de `services` (#167) avant de proposer une archi ou une infra, et dit quand il manque. **À la mise à jour** : dans une app clonée sous `services`, Claude Code peut demander une fois l'accès à `../docs/catalog/`.

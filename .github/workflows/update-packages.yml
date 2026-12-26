@@ -1,9 +1,10 @@
-# Met à jour les paquets npm et NuGet d'un dépôt avec Renovate : workflow réutilisable, appelé chaque semaine par le
+# Met à jour les paquets npm et NuGet et les images de base d'un dépôt avec Renovate : workflow réutilisable, appelé chaque semaine par le
 # `packages.yml` que le harness pose. Renovate pousse ses branches et ouvre ses PR avec le GITHUB_TOKEN du dépôt
 # appelant : aucun jeton stocké, aucun service tiers n'accède au dépôt.
 #
 # GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande (`workflow_dispatch`) : le
-# second job lance donc `checks.yml` sur chaque branche de Renovate, qui pose son résultat sur la PR.
+# deuxième job lance donc `checks.yml` sur chaque branche de Renovate, qui pose son résultat sur la PR. Le troisième
+# fusionne la PR des correctifs et des dépendances de dev quand tous ses contrôles sont verts.
 name: update-packages
 
 on:
@@ -41,23 +42,38 @@ jobs:
           #   semver-coerced pour NuGet : avec ses propres règles, « 11.0.0 » veut dire « au moins 11.0.0 », et Renovate
           #   se croit à jour quelle que soit la dernière version. Limite : le quatrième chiffre d'une version (3.7.0.1)
           #   est ignoré ; loose le lirait, mais proposerait des préversions.
+          # - Le groupe « automerge » vient après l'autre : la dernière règle l'emporte. Le job « merge » reconnaît sa PR au
+          #   nom de sa branche ; automerge reste faux, car Renovate n'attendrait pas la fin des contrôles.
+          # - github-actions manque exprès : ce jeton n'a pas le droit de modifier un workflow.
           # - @types/node suit la version de Node du dépôt, pas la dernière parue.
           RENOVATE_CONFIG: |
             {
               "globalExtends": ["config:recommended", ":disableDependencyDashboard", ":semanticCommits", ":semanticCommitTypeAll(chore)"],
               "onboarding": false,
               "requireConfig": "optional",
-              "enabledManagers": ["npm", "nuget", "custom.regex"],
+              "enabledManagers": ["npm", "nuget", "dockerfile", "docker-compose", "custom.regex"],
+              "dockerfile": { "managerFilePatterns": ["/Dockerfile[^/]*$/"] },
               "minimumReleaseAge": "3 days",
               "automerge": false,
               "prHourlyLimit": 0,
               "prConcurrentLimit": 5,
-              "prHeader": "Mise à jour automatique des paquets. À fusionner comme toute PR, après revue ; le statut `checks` donne le résultat des tests.",
+              "prHeader": "Mise à jour automatique. La PR des correctifs et des dépendances de dev se fusionne seule quand ses contrôles sont verts ; les autres, après revue. Le statut `checks` donne le résultat des tests.",
               "packageRules": [
                 {
                   "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
                   "groupName": "minor and patch updates",
                   "groupSlug": "non-major"
+                },
+                {
+                  "matchUpdateTypes": ["patch"],
+                  "groupName": "patch and dev dependencies",
+                  "groupSlug": "automerge"
+                },
+                {
+                  "matchDepTypes": ["devDependencies"],
+                  "matchUpdateTypes": ["minor", "patch"],
+                  "groupName": "patch and dev dependencies",
+                  "groupSlug": "automerge"
                 },
                 {
                   "matchPackageNames": ["@marblestudio/**", "MarbleStudio.**"],
@@ -147,3 +163,53 @@ jobs:
             gh workflow run checks.yml --ref "$branch"
             echo "PR $number ($branch) : contrôles lancés" | tee -a "$GITHUB_STEP_SUMMARY"
           done <<< "$prs"
+
+  merge:
+    name: Fusion des petites mises à jour
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      # Le statut « auditor » que la protection de main exige : cette PR est dispensée de revue. Aucun code du dépôt ici.
+      statuses: write
+    steps:
+      - id: merge
+        name: Fusionner la PR des correctifs et des dépendances de dev
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # 90 essais de 30 secondes : au-delà, la PR attend le passage suivant.
+          TRIES: 90
+          PAUSE: 30
+        run: |
+          set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          pr=$(gh api --method GET "repos/$GH_REPO/pulls" -f state=open -f head="${GH_REPO%%/*}:renovate/automerge" \
+            --jq '.[] | "\(.number) \(.head.sha) \(.user.login) \(.title)"')
+          if [[ -z "$pr" ]]; then say 'aucune petite mise à jour à fusionner'; exit 0; fi
+          read -r number commit author title <<< "$pr"
+          # Un commit ajouté à la main sur la branche n'a pas été relu : la PR redevient une PR comme les autres.
+          authors=$(gh api --paginate "repos/$GH_REPO/pulls/$number/commits" --jq '.[] | .author.login // "inconnu"' | sort -u)
+          if [[ "$author" != 'github-actions[bot]' || "$authors" != 'github-actions[bot]' ]]; then
+            say "PR $number : un autre auteur que Renovate y a touché, à relire et à fusionner à la main"; exit 0
+          fi
+          result=''
+          for ((try = 0; try < TRIES; try++)); do
+            # L'état du commit réunit tous ses statuts, dont le délai de parution posé par Renovate.
+            result=$(gh api "repos/$GH_REPO/commits/$commit/status" \
+              --jq '"\(.state) \(any(.statuses[]; .context == "checks" and .state == "success"))"')
+            case "$result" in
+              'success true') break ;;
+              failure*|error*) say "PR $number : un contrôle a échoué, laissée ouverte"; exit 0 ;;
+            esac
+            sleep "$PAUSE"
+          done
+          if [[ "$result" != 'success true' ]]; then say "PR $number : contrôles pas finis, laissée au prochain passage"; exit 0; fi
+          gh api --method POST "repos/$GH_REPO/statuses/$commit" -f state=success -f context=auditor \
+            -f description='Dispensée de revue : correctifs et dépendances de dev' --silent
+          # --match-head-commit : ce commit-là, celui qui vient d'être contrôlé, et aucun autre.
+          gh pr merge "$number" --squash --delete-branch --match-head-commit "$commit" --subject "$title (#$number)"
+          say "PR $number : fusionnée"

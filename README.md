@@ -88,7 +88,7 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 - **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
 - **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
 
-## Mettre à jour les paquets npm et NuGet
+## Mettre à jour les paquets et les images de base
 
 Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le harness pose deux workflows, épinglés sur la version du harness installée :
 
@@ -97,14 +97,16 @@ Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module 
 | `.github/workflows/packages.yml` | chaque lundi, ou à la main | [`update-packages.yml`](.github/workflows/update-packages.yml) : Renovate ouvre les PR, puis leurs contrôles sont lancés |
 | `.github/workflows/checks.yml` | chaque PR, ou à la main ; `packages.yml` le lance sur celles de Renovate | [`check-repo.yml`](.github/workflows/check-repo.yml) : secrets de l'historique (gitleaks), harness du dépôt (doctor), lint, types, build et tests, sur la base Postgres de test si l'app en a une ; `scripts/test.ps1` dans un template |
 
-- **Une PR pour toutes les versions mineures et les correctifs, une par version majeure**, cinq ouvertes au plus. Jamais de fusion automatique : une PR se relit et se fusionne comme une autre.
+- **Une PR pour les correctifs et les dépendances de dev** (branche `renovate/automerge`) : `packages.yml` la fusionne seul, sans revue, quand tous ses contrôles sont verts, et pose alors le statut `auditor` « dispensée de revue ». Un contrôle en échec, ou un commit d'un autre auteur sur la branche, et elle attend une revue comme les autres.
+- **Une PR pour les autres versions mineures, une par version majeure**, cinq ouvertes au plus. Elles se relisent et se fusionnent comme toute PR.
 - **Trois jours de délai** après la parution d'une version, pour laisser le temps de retirer un paquet piégé. Les paquets de `libs` (`@marblestudio/*`, `MarbleStudio.*`) n'attendent pas.
 - **Une PR de Renovate n'a pas d'issue** : son titre de fusion porte le numéro de la PR, `chore(deps): update minor and patch updates (#42)`.
 - **Aucun jeton stocké** : Renovate tourne dans le workflow du dépôt, avec son `GITHUB_TOKEN`. GitHub ne lance aucun workflow pour une PR ouverte avec ce jeton, sauf à la demande : `packages.yml` lance donc `checks.yml` lui-même, et `checks.yml` pose son résultat sur la PR (statut `checks`), où GitHub ne l'afficherait pas sinon. Un commit ajouté ensuite à la branche se contrôle en relançant `checks.yml` sur elle.
 - **Les contrôles exécutent du code de paquets nouveaux** : en lecture seule, sans secret. Le job qui pose le résultat, seul à écrire, n'exécute aucun code du dépôt.
 - **Les templates Copier** sont couverts : leurs `package.json.jinja` et `Directory.Packages.props.jinja` sont lus par expressions régulières. Le quatrième chiffre d'une version NuGet (`3.7.0.1`) y est ignoré : un paquet numéroté ainsi se suit à la main.
 - **La configuration est commune**, dans `update-packages.yml` : elle suit la version du harness. Un dépôt l'ajuste, s'il le faut, par un `renovate.json` à sa racine.
-- Les images de base, les actions GitHub et les charts viendront en phase 10 de `services`. La version de l'image de Renovate, figée par son empreinte, se monte à la main.
+- **Les images de base** des `Dockerfile` et des fichiers compose sont suivies aussi. Dans un template, seuls les `Dockerfile` le sont : un `compose.yaml.jinja` n'est pas du YAML valide.
+- **Les actions GitHub ne sont pas suivies** : le jeton d'un workflow n'a pas le droit d'en modifier un. Elles sont toutes dans `harness`, où elles se montent à la main, comme la version de l'image de Renovate, figée par son empreinte.
 
 **À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit.
 

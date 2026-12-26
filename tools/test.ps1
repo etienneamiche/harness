@@ -501,8 +501,58 @@ gh() {
     $errors
 }
 
+# La fusion de la PR « renovate/automerge », rejouée avec un gh simulé : FAKE_STATES liste les états successifs du commit.
+function Test-PackageMerge([string] $Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $script = Join-Path $Dir 'merge.sh'
+    $fakeGh = @'
+sleep() { :; }
+gh() {
+  echo "gh $*" >> "$GH_LOG"
+  case "$*" in
+    *"/pulls -f state=open"*) if [[ -n "$FAKE_PR" ]]; then echo "$FAKE_PR"; fi ;;
+    *"/commits --jq"*) printf '%s\n' $FAKE_AUTHORS ;;
+    *"/status --jq"*)
+      local count; count=$(grep -c '/status --jq' "$GH_LOG")
+      local states; IFS=',' read -ra states <<< "$FAKE_STATES"
+      echo "${states[$((count - 1 < ${#states[@]} ? count - 1 : ${#states[@]} - 1))]}" ;;
+  esac
+  return 0
+}
+'@
+    [IO.File]::WriteAllText($script, $fakeGh.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'merge' 'update-packages.yml'))
+    $bot = 'github-actions[bot]'
+    $pr = "4 aaa $bot chore(deps): update patch and dev dependencies"
+    $cases = @(
+        @{ Name = 'contrôles verts'; Pr = $pr; Authors = $bot; States = 'success true'; Merged = $true }
+        @{ Name = 'contrôles en cours, puis verts'; Pr = $pr; Authors = $bot; States = 'pending false,pending false,success true'; Merged = $true }
+        @{ Name = 'checks pas encore posé'; Pr = $pr; Authors = $bot; States = 'success false'; Text = 'contrôles pas finis' }
+        @{ Name = 'contrôle en échec'; Pr = $pr; Authors = $bot; States = 'pending false,failure false'; Text = 'un contrôle a échoué' }
+        @{ Name = 'checks vert, autre statut en échec'; Pr = $pr; Authors = $bot; States = 'failure true'; Text = 'un contrôle a échoué' }
+        @{ Name = 'commit ajouté à la main'; Pr = $pr; Authors = "$bot moi"; States = 'success true'; Text = 'un autre auteur' }
+        @{ Name = 'branche ouverte par quelqu''un d''autre'; Pr = $pr.Replace($bot, 'moi'); Authors = $bot; States = 'success true'; Text = 'un autre auteur' }
+        @{ Name = 'aucune PR'; Pr = ''; Authors = ''; States = ''; Text = 'aucune petite mise à jour' }
+    )
+    $errors = 0
+    foreach ($c in $cases) {
+        $log = Join-Path $Dir 'gh.log'
+        Set-Content $log ''
+        $r = Invoke-WorkflowStep $script $Dir @{
+            GH_REPO = 'o/app'; GH_LOG = $log.Replace('\', '/'); TRIES = '4'; PAUSE = '0'; FAKE_PR = $c.Pr; FAKE_AUTHORS = $c.Authors; FAKE_STATES = $c.States
+        }
+        $calls = (Get-Content $log) -join "`n"
+        $merge = 'gh pr merge 4 --squash --delete-branch --match-head-commit aaa --subject chore(deps): update patch and dev dependencies (#4)'
+        $ok = $r.Code -eq 0 -and ($c.Merged ? ($calls.Contains($merge) -and $calls.IndexOf('context=auditor') -in 0..$calls.IndexOf($merge)) :
+            (-not $calls.Contains('pr merge') -and -not $calls.Contains('context=auditor') -and $r.Out.Contains($c.Text)))
+        if ($ok) { Write-Host "fusion des petites mises à jour, $($c.Name) : OK" }
+        else { Write-Host "fusion des petites mises à jour, $($c.Name) : obtenu (code $($r.Code)) $($r.Out) / appels : $calls" -ForegroundColor Red; $errors++ }
+    }
+    $errors
+}
+
 # La configuration commune de Renovate, dans update-packages.yml : du JSON valide, les règles promises (délai, sauf
-# pour libs ; versions majeures hors du groupe ; pas de fusion automatique), et des expressions qui lisent
+# pour libs ; versions majeures hors du groupe ; seuls les correctifs et les
+# dépendances de dev dans le groupe fusionné sans revue), et des expressions qui lisent
 # les fichiers de paquets d'un template Copier sans prendre le nom du projet, un script ou une plage pour un paquet.
 function Test-RenovateConfig {
     $yaml = Get-Content (Join-Path $repo '.github' 'workflows' 'update-packages.yml') -Raw
@@ -530,7 +580,11 @@ function Test-RenovateConfig {
     $versioning = @($config.customManagers | Where-Object { $_.datasourceTemplate -eq 'nuget' -and $_.versioningTemplate -ne 'semver-coerced' }).Count -eq 0
     $policy = $versioning -and -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
         $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
-        @($group).Count -eq 1 -and 'major' -notin $group.matchUpdateTypes
+        # Le job « merge » se fie au nom de la branche : aucune version majeure, ni mineure hors dev, ne doit y entrer.
+        'major' -notin $group.matchUpdateTypes -and
+        -not @($group | Where-Object { $_.groupSlug -eq 'automerge' -and 'minor' -in $_.matchUpdateTypes -and "$($_.matchDepTypes)" -ne 'devDependencies' }) -and
+        $group[0].groupSlug -eq 'non-major' -and 'github-actions' -notin $config.enabledManagers -and
+        -not @('Dockerfile', 'Dockerfile.jinja', '{% if postgres %}Dockerfile.migrations{% endif %}' | Where-Object { "template/$_" -notmatch $config.dockerfile.managerFilePatterns[0].Trim('/') })
     $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
     if ($ok) { Write-Host 'configuration de Renovate : OK'; return 0 }
     Write-Host "configuration de Renovate : règles $($policy ? 'OK' : 'fausses'), paquets lus : $($found -join ' ')" -ForegroundColor Red
@@ -769,6 +823,7 @@ foreach ($name in $Scenario) {
         if (Test-CheckBricks (Join-Path $work 'check-bricks')) { $failed++ }
         if (Test-CheckReport (Join-Path $work 'check-report')) { $failed++ }
         if (Test-PackageDispatch (Join-Path $work 'package-dispatch')) { $failed++ }
+        if (Test-PackageMerge (Join-Path $work 'package-merge')) { $failed++ }
         if (Test-RenovateConfig) { $failed++ }
         if (Test-CallerRights) { $failed++ }
     }
