@@ -15,6 +15,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ### Corrigé
 - **Dépôt sans front ni back** (#161) : `checks.yml` y échouait. Il passe, et le statut posé sur le commit dit qu'il n'y avait rien à contrôler. Le bac à sable garde ses workflows d'app, même vide : il existe pour essayer le harness. **À la mise à jour** : rien à faire.
 - **Autotests d'un projet sans module** (#160) : quatre tests de `doctor.ps1 -Deep` échouaient dans un tel dépôt cloné, comme la racine `services` ou un template.
+- **Hook `pre-commit` ignoré hors de Windows** (#172) : son fichier n'était pas exécutable, et Git le sautait sans arrêter le commit. **À la mise à jour**, sur Linux ou macOS : si `ls -l .harness/githooks/pre-commit` ne montre pas de `x`, lancer `git update-index --chmod=+x .harness/githooks/pre-commit`, puis `chmod +x` sur le fichier.
+- **Autotests sur Linux** (#172) : ils y passent aussi. Ceux du lint du module `infra` y sont sautés, ils demandent Windows.
 
 ## [0.8.1] - 2026-12-25
 

@@ -2060,7 +2060,7 @@ Describe 'modules installés' {
     }
 }
 
-# Sur un poste seulement : ansible-lint y passe par WSL.
+# Sous Windows seulement, le système des postes : ansible-lint y passe par WSL, et le PATH réduit des faux outils est le sien.
 Describe 'lint infra (module infra)' -Skip:(-not $HasInfra -or -not $IsWindows) {
     BeforeAll {
         # Copie jetable du harness dans un dépôt vide, et de faux outils sur un PATH réduit : les
