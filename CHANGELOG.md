@@ -5,11 +5,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Ajouté
+- **Skill `/audit-all`** (#170), à la racine `services` : synthèse de `scripts/audit.ps1`, par ordre d'urgence, avec la cause de chaque échec. **À la mise à jour** : rien à faire.
 - **Skill `/integrate`** (#169), à la racine `services` : analyse un site développé à côté, en lecture seule, et rend un rapport puis un plan d'issues, sans réécrire le code métier. **À la mise à jour** : rien à faire.
 - **Skill `/start-project`** (#168), à la racine `services` : démarre un projet depuis une idée ou une description. Spécification, archi, roadmap et infra se valident dans `drafts/<app>/`, puis `new-project.ps1` crée le dépôt et ouvre une issue par feature. **À la mise à jour** : rien à faire.
 - **Skill `/evolve`** (#167), à la racine `services` : pour un besoin que l'écosystème ne couvre pas. Il compare au catalogue, fait rédiger un ADR par `architect`, attend la décision, puis ouvre une issue par dépôt à modifier. **À la mise à jour** : rien à faire.
 
 ### Modifié
+- **`/doctor` à la racine `services`** (#170) passe par `scripts/harness-doctor.ps1`, qui contrôle le poste, la racine et chaque dépôt.
 - **`architect` lit le catalogue** de `services` (#167) avant de proposer une archi ou une infra, et dit quand il manque. **À la mise à jour** : dans une app clonée sous `services`, Claude Code peut demander une fois l'accès à `../docs/catalog/`.
 
 ## [0.8.1] - 2026-12-25

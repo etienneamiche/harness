@@ -58,7 +58,7 @@ ARCHITECTURE.md              au projet (jamais écrasé)
 cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, template)
 .claude/settings.json        modèle, permissions, hooks, plugins, claudeMdExcludes
 .claude/agents/              8 subagents à modèle imposé
-.claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /upstream, /doctor, /help-harness ; /homelab, /project-idea, /start-project, /integrate et /evolve à la racine), plus ceux des modules
+.claude/skills/              skills du harness (/idea, /spec, /feature, /review, /lint, /ship, /audit-pr, /release, /retro, /upstream, /doctor, /help-harness ; /homelab, /project-idea, /start-project, /integrate, /evolve et /audit-all à la racine), plus ceux des modules
 .github/                     modèles d'issue (feature, bug) et de PR ; workflows/images.yml dans une app (images), workflows/publish.yml dans libs (paquets), workflows/packages.yml et checks.yml dans libs, un template ou une app (mise à jour des paquets)
 .harness/
   conventions/               conventions communes : core.md, qui importe conventions.md et celles des modules
