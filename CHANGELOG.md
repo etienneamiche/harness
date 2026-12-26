@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Corrigé
+- **Autotests à la racine `services`** (#182) : `doctor.ps1 -Deep` y prenait le `scripts/launch.ps1` de `services` pour celui du harness, et 18 tests échouaient. **À la mise à jour** : rien à faire.
+- **Réglages locaux de Claude Code** (#182) : `.claude/settings.local.json` entre dans le bloc du `.gitignore` géré par le harness. **À la mise à jour** : s'il est déjà suivi dans un dépôt, le retirer de Git.
+
 ## [0.9.0] - 2026-12-26
 
 La racine `services` a ses propres skills, chaque PR est contrôlée par la CI, les petites mises à jour vertes se fusionnent seules, et `/release` ouvre la PR de version dans `homelab`. **À la mise à jour** : une fois la version installée dans un dépôt public, exiger les statuts `checks` et `auditor` sur `main` (README, « À faire une fois par dépôt »).
