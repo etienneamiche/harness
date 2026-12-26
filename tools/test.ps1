@@ -798,7 +798,20 @@ foreach ($name in $Scenario) {
     pwsh -NoProfile -File (Join-Path $dest '.harness' 'tools' 'doctor.ps1') -Deep -Offline
     if ($LASTEXITCODE -ne 0) { $failed++ }
 
-    if ($k -eq 'root') { Remove-Item (Split-Path $foreign) -Recurse }
+    # Ses autotests tournent là où le harness pose le script, et là seulement : un test sauté ne se voit pas dans le doctor.
+    $config = New-PesterConfiguration
+    $config.Run.Path = Join-Path $dest '.harness' 'tests' 'Hooks.Tests.ps1'
+    $config.Run.SkipRun = $true
+    $config.Run.PassThru = $true
+    $config.Output.Verbosity = 'None'
+    $launchTests = @((Invoke-Pester -Configuration $config).Tests | Where-Object Name -like 'launch.ps1 refuse*')
+    $expected = $k -in 'app', 'game', 'sandbox', 'libs' -and ($s.Modules -match '"(react|dotnet)"')
+    if ($launchTests.Count -eq 1 -and $launchTests[0].Skip -ne $expected) { Write-Host "autotests de launch.ps1 $($expected ? 'joués' : 'sautés') : OK" }
+    else { Write-Host "autotests de launch.ps1 $($expected ? 'sautés à tort' : 'joués à tort'), ou introuvables (kind=$k)" -ForegroundColor Red; $failed++ }
+    if ($k -eq 'root') {
+        Remove-Item -LiteralPath $foreign
+        if (-not (Get-ChildItem (Split-Path $foreign))) { Remove-Item (Split-Path $foreign) }
+    }
 
     # Le modèle de PR demande l'issue liée, sauf dans le dépôt d'idées, qui n'en a pas.
     $linked = (Get-Content (Join-Path $dest '.github' 'pull_request_template.md') -Raw).StartsWith('Closes #')
