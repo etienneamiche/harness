@@ -792,8 +792,13 @@ foreach ($name in $Scenario) {
     }
     if ($LASTEXITCODE -ne 0) { Write-Host "copier a échoué" -ForegroundColor Red; $failed++; continue }
 
+    # La racine services a son propre scripts/launch.ps1 : les autotests ne le prennent pas pour celui du harness.
+    $foreign = Join-Path $dest 'scripts' 'launch.ps1'
+    if ($k -eq 'root') { New-Item -ItemType File -Force $foreign -Value "throw 'pas celui du harness'" | Out-Null }
     pwsh -NoProfile -File (Join-Path $dest '.harness' 'tools' 'doctor.ps1') -Deep -Offline
     if ($LASTEXITCODE -ne 0) { $failed++ }
+
+    if ($k -eq 'root') { Remove-Item (Split-Path $foreign) -Recurse }
 
     # Le modèle de PR demande l'issue liée, sauf dans le dépôt d'idées, qui n'en a pas.
     $linked = (Get-Content (Join-Path $dest '.github' 'pull_request_template.md') -Raw).StartsWith('Closes #')
