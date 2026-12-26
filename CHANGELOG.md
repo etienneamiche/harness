@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.9.0] - 2026-12-26
+
+La racine `services` a ses propres skills, chaque PR est contrôlée par la CI, et les petites mises à jour vertes se fusionnent seules. **À la mise à jour** : une fois la version installée dans un dépôt public, exiger les statuts `checks` et `auditor` sur `main` (README, « À faire une fois par dépôt »).
+
 ### Ajouté
 - **Skill `/audit-all`** (#170), à la racine `services` : synthèse de `scripts/audit.ps1`, par ordre d'urgence, avec la cause de chaque échec. **À la mise à jour** : rien à faire.
 - **Skill `/integrate`** (#169), à la racine `services` : analyse un site développé à côté, en lecture seule, et rend un rapport puis un plan d'issues, sans réécrire le code métier. **À la mise à jour** : rien à faire.
