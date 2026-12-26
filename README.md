@@ -66,7 +66,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
   hooks/dispatch.ps1         point d'entrée unique des hooks
   hooks/rules/<Événement>/   une règle par fichier
   githooks/pre-commit        noms de fichiers secrets, chiffrement des *.sops.yaml, gitleaks
-  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project), upstream-diff (écart avec les sources, pour /upstream)
+  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), open-version-pr (PR de version dans homelab, pour /release), board (carte sur le Project), upstream-diff (écart avec les sources, pour /upstream)
   tests/                     autotests Pester des hooks
 ```
 
@@ -86,7 +86,7 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 - **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
 - **Un envoi refusé est retenté deux fois**, après 10 puis 30 secondes : GHCR refuse souvent le premier envoi d'un nouveau paquet, tout en le créant.
 - **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
-- **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
+- **Les tests ne sont pas relancés** : `checks.yml` les a passés sur la PR, avant le tag.
 
 ## Mettre à jour les paquets et les images de base
 
@@ -108,7 +108,7 @@ Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module 
 - **Les images de base** des `Dockerfile` et des fichiers compose sont suivies aussi. Dans un template, seuls les `Dockerfile` le sont : un `compose.yaml.jinja` n'est pas du YAML valide.
 - **Les actions GitHub ne sont pas suivies** : le jeton d'un workflow n'a pas le droit d'en modifier un. Elles sont toutes dans `harness`, où elles se montent à la main, comme la version de l'image de Renovate, figée par son empreinte.
 
-**À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit.
+**À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit. Dans un dépôt public, exiger aussi les statuts `checks` et `auditor` sur `main` : Settings, Rules, Rulesets, la règle de `main`, « Require status checks to pass », et ces deux noms. Un dépôt sans `checks.yml` (racine, idées, `infra`) n'exige que `auditor`, s'il est public. Sans cette règle, ou dans un dépôt privé en offre gratuite, les deux statuts informent sans rien bloquer. Une PR venue d'un fork ne peut pas recevoir son statut : reprendre son travail sur une branche du dépôt.
 
 ## Publier les paquets de `libs`
 

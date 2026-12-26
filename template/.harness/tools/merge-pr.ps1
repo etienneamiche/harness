@@ -73,8 +73,10 @@ $verdict = $null
 foreach ($comment in @($prData.comments)) {
     $author = if ($comment.author) { [string] $comment.author.login } else { '' }
     if ($author -ne $trusted) { continue }
-    if ($comment.body -match '<!--\s*auditor:\s*sha=(?<sha>[0-9a-f]{7,40})\s+verdict=(?<v>\w+)\s*-->') {
-        $verdict = @{ Sha = $Matches['sha']; Value = $Matches['v']; Url = [string] $comment.url }
+    # Le dernier marqueur du commentaire est le verdict : un texte qui en cite un, plus haut, ne compte pas.
+    $marker = [regex]::Matches([string] $comment.body, '<!--\s*auditor:\s*sha=(?<sha>[0-9a-f]{7,40})\s+verdict=(?<v>\w+)\s*-->') | Select-Object -Last 1
+    if ($marker) {
+        $verdict = @{ Sha = $marker.Groups['sha'].Value; Value = $marker.Groups['v'].Value; Url = [string] $comment.url }
     }
 }
 if (-not $verdict) { Fail "la PR #$Pr n'a pas de revue auditor (de $trusted). Lancer /audit-pr avant de fusionner." }
