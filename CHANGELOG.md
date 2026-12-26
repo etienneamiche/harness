@@ -6,7 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [0.9.0] - 2026-12-26
 
-La racine `services` a ses propres skills, chaque PR est contrôlée par la CI, et les petites mises à jour vertes se fusionnent seules. **À la mise à jour** : une fois la version installée dans un dépôt public, exiger les statuts `checks` et `auditor` sur `main` (README, « À faire une fois par dépôt »).
+La racine `services` a ses propres skills, chaque PR est contrôlée par la CI, les petites mises à jour vertes se fusionnent seules, et `/release` ouvre la PR de version dans `homelab`. **À la mise à jour** : une fois la version installée dans un dépôt public, exiger les statuts `checks` et `auditor` sur `main` (README, « À faire une fois par dépôt »).
 
 ### Ajouté
 - **Skill `/audit-all`** (#170), à la racine `services` : synthèse de `scripts/audit.ps1`, par ordre d'urgence, avec la cause de chaque échec. **À la mise à jour** : rien à faire.

@@ -26,7 +26,7 @@
 param(
     [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+\z')] [string] $Version,
     [ValidateRange(0, [int]::MaxValue)] [int] $Issue = 0,
-    [ValidateRange(0, 60)] [int] $WaitMinutes = 20
+    [ValidateRange(0, 60)] [int] $WaitMinutes = 8
 )
 
 $ErrorActionPreference = 'Stop'

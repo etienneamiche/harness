@@ -66,7 +66,7 @@ cliff.toml                   config git-cliff du CHANGELOG (app, game, sandbox, 
   hooks/dispatch.ps1         point d'entrée unique des hooks
   hooks/rules/<Événement>/   une règle par fichier
   githooks/pre-commit        noms de fichiers secrets, chiffrement des *.sops.yaml, gitleaks
-  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), board (carte sur le Project), upstream-diff (écart avec les sources, pour /upstream)
+  tools/                     post-install, doctor, manifeste, merge-pr (seul chemin de fusion), open-version-pr (PR de version dans homelab, pour /release), board (carte sur le Project), upstream-diff (écart avec les sources, pour /upstream)
   tests/                     autotests Pester des hooks
 ```
 
@@ -108,7 +108,7 @@ Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module 
 - **Les images de base** des `Dockerfile` et des fichiers compose sont suivies aussi. Dans un template, seuls les `Dockerfile` le sont : un `compose.yaml.jinja` n'est pas du YAML valide.
 - **Les actions GitHub ne sont pas suivies** : le jeton d'un workflow n'a pas le droit d'en modifier un. Elles sont toutes dans `harness`, où elles se montent à la main, comme la version de l'image de Renovate, figée par son empreinte.
 
-**À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit. Dans un dépôt public, exiger aussi les statuts `checks` et `auditor` sur `main` : dans `services`, `scripts/github-setup.ps1` le fait. Un dépôt sans `checks.yml` (racine, idées, `infra`) n'exige que `auditor`, s'il est public. Sans cette règle, ou dans un dépôt privé en offre gratuite, les deux statuts informent sans rien bloquer. Une PR venue d'un fork ne peut pas recevoir son statut : reprendre son travail sur une branche du dépôt.
+**À faire une fois par dépôt** : Settings, Actions, General, cocher « Allow GitHub Actions to create and approve pull requests ». Sans ce réglage, `packages.yml` échoue et le dit. Dans un dépôt public, exiger aussi les statuts `checks` et `auditor` sur `main` : Settings, Rules, Rulesets, la règle de `main`, « Require status checks to pass », et ces deux noms. Un dépôt sans `checks.yml` (racine, idées, `infra`) n'exige que `auditor`, s'il est public. Sans cette règle, ou dans un dépôt privé en offre gratuite, les deux statuts informent sans rien bloquer. Une PR venue d'un fork ne peut pas recevoir son statut : reprendre son travail sur une branche du dépôt.
 
 ## Publier les paquets de `libs`
 

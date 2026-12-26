@@ -126,7 +126,7 @@ Si seule l'étape 4 échoue, le tag est publié : ne relancer que `gh release cr
 **La PR de version** (app avec `.github/workflows/images.yml`, sinon passer), une fois la release créée. Appeler `git-ops` :
 
 ```
-/release vX.Y.Z : ouvre la PR de version dans homelab, avec cette commande telle quelle (elle attend les images, 20 minutes au plus ; lui laisser 25 minutes) :
+/release vX.Y.Z : ouvre la PR de version dans homelab, avec cette commande telle quelle (elle attend les images, 8 minutes au plus ; lui laisser 10 minutes, la durée maximale d'une commande) :
 pwsh -NoProfile -File .harness/tools/open-version-pr.ps1 -Version X.Y.Z -Issue <n>
 Rends : sa dernière ligne, telle quelle.
 ```
