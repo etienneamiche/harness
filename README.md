@@ -95,7 +95,7 @@ Dans `libs`, un template, et une app, un jeu ou un bac à sable qui a le module 
 | Fichier | Quand | Appelle |
 |---|---|---|
 | `.github/workflows/packages.yml` | chaque lundi, ou à la main | [`update-packages.yml`](.github/workflows/update-packages.yml) : Renovate ouvre les PR, puis leurs contrôles sont lancés |
-| `.github/workflows/checks.yml` | lancé par `packages.yml` sur chaque PR, ou à la main | [`check-repo.yml`](.github/workflows/check-repo.yml) : lint, types, build et tests, sur la base Postgres de test si l'app en a une ; `scripts/test.ps1` dans un template |
+| `.github/workflows/checks.yml` | chaque PR, ou à la main ; `packages.yml` le lance sur celles de Renovate | [`check-repo.yml`](.github/workflows/check-repo.yml) : secrets de l'historique (gitleaks), harness du dépôt (doctor), lint, types, build et tests, sur la base Postgres de test si l'app en a une ; `scripts/test.ps1` dans un template |
 
 - **Une PR pour toutes les versions mineures et les correctifs, une par version majeure**, cinq ouvertes au plus. Jamais de fusion automatique : une PR se relit et se fusionne comme une autre.
 - **Trois jours de délai** après la parution d'une version, pour laisser le temps de retirer un paquet piégé. Les paquets de `libs` (`@marblestudio/*`, `MarbleStudio.*`) n'attendent pas.

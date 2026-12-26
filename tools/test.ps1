@@ -416,11 +416,12 @@ function Test-CheckReport([string] $Dir) {
     $script = Join-Path $Dir 'report.sh'
     [IO.File]::WriteAllText($script, "gh() { echo `"gh `$*`" >> `"`$GH_LOG`"; }`n" + (Get-WorkflowStepScript 'report' 'check-repo.yml'))
     $cases = @(
-        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success'; Text = 'Contrôles du dépôt réussis' }
-        @{ Name = 'dépôt sans brique'; Results = 'success skipped skipped skipped'; State = 'success'; Text = 'Rien à contrôler' }
-        @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
-        @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
-        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'app front et back'; Results = 'success success success success skipped'; State = 'success'; Text = 'Contrôles du dépôt réussis' }
+        @{ Name = 'dépôt sans brique'; Results = 'success success skipped skipped skipped'; State = 'success'; Text = 'Secrets et harness contrôlés ; ni template' }
+        @{ Name = 'secret trouvé'; Results = 'success failure skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'back en échec'; Results = 'success success success failure skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'contrôle annulé'; Results = 'success success cancelled success skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'briques introuvables'; Results = 'failure success skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
     )
     $errors = 0
     foreach ($c in $cases) {
