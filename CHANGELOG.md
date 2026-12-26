@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Corrigé
+- **PR de Renovate jamais contrôlées** (#185) : depuis la 0.9.0, GitHub crée pour elles un passage en attente d'approbation, que `packages.yml` prenait pour un contrôle fait. Il lance de nouveau leurs contrôles, et la PR des correctifs se fusionne seule. **À la mise à jour** : rien à faire.
 - **Autotests à la racine `services`** (#182) : `doctor.ps1 -Deep` y prenait le `scripts/launch.ps1` de `services` pour celui du harness, et 18 tests échouaient. **À la mise à jour** : rien à faire.
 - **Réglages locaux de Claude Code** (#182) : `.claude/settings.local.json` entre dans le bloc du `.gitignore` géré par le harness. **À la mise à jour** : s'il est déjà suivi dans un dépôt, le retirer de Git.
 
