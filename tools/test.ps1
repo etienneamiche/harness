@@ -420,6 +420,8 @@ function Test-CheckReport([string] $Dir) {
         @{ Name = 'dépôt sans brique'; Results = 'success success skipped skipped skipped'; State = 'success'; Text = 'Secrets et harness contrôlés ; ni template' }
         @{ Name = 'secret trouvé'; Results = 'success failure skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
         @{ Name = 'back en échec'; Results = 'success success success failure skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'PR d''un fork'; Results = 'success success success success skipped'; Fork = $true; Code = 0 }
+        @{ Name = 'PR d''un fork, en échec'; Results = 'success success success failure skipped'; Fork = $true; Code = 1 }
         @{ Name = 'contrôle annulé'; Results = 'success success cancelled success skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
         @{ Name = 'briques introuvables'; Results = 'failure success skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
     )
@@ -427,9 +429,9 @@ function Test-CheckReport([string] $Dir) {
     foreach ($c in $cases) {
         $log = Join-Path $Dir 'gh.log'
         Set-Content $log ''
-        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
+        $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; FORK = $c.Fork ? 'true' : 'false'; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
         $calls = @(Get-Content $log | Where-Object { $_ })
-        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks -f description=$($c.Text)")
+        $ok = $c.Fork ? ($r.Code -eq $c.Code -and -not $calls) : $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks -f description=$($c.Text)")
         if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
         else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }

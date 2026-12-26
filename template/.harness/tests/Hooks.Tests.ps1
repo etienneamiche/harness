@@ -705,6 +705,12 @@ Describe 'merge-pr.ps1' {
         Set-Pr @((Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->"), (Comment "<!-- auditor: sha=$($script:Head) verdict=changes -->"))
         (Invoke-MergePr $script:Ok).Code | Should -Be 1
     }
+    It 'retient le dernier marqueur d''un commentaire, pas un marqueur cité plus haut' {
+        Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve --> cité`n<!-- auditor: sha=$($script:Head) verdict=changes -->")
+        $r = Invoke-MergePr $script:Ok
+        $r.Code | Should -Be 1
+        $r.Output | Should -Match 'state=failure'
+    }
     It 'refuse une PR de homelab, quel que soit le dépôt courant' {
         Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->") -Url 'https://github.com/me/homelab/pull/7'
         (Invoke-MergePr $script:Ok).Output | Should -Match 'homelab'

@@ -13,10 +13,10 @@ on:
 
 permissions: {}
 
-# Un nouveau commit rend les contrôles du précédent inutiles.
+# Un nouveau commit d'une PR rend les contrôles du précédent inutiles. Un lancement à la main, lui, va à son terme.
 concurrency:
   group: checks-{% raw %}${{ github.ref }}{% endraw %}
-  cancel-in-progress: true
+  cancel-in-progress: {% raw %}${{ github.event_name == 'pull_request' }}{% endraw %}
 
 jobs:
   checks:
