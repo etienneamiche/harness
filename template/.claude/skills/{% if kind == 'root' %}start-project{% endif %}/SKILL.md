@@ -1,0 +1,131 @@
+---
+name: start-project
+description: Démarre un nouveau projet de bout en bout dans l'écosystème services — spécification, architecture en 2 ou 3 propositions tirées du catalogue, roadmap en versions et en features, infra (exposition, auth, base, mémoire), puis création du dépôt par new-project.ps1 et une issue par feature. Part d'une idée de project-ideas (son numéro) ou d'une description, fait valider chaque document, et reprend un démarrage interrompu depuis drafts/. À utiliser dès qu'on veut lancer, créer ou commencer une app — « /start-project 7 », « /start-project un suivi de factures », « on lance l'idée 4 », « crée le projet wiki », « où en est le démarrage du wiki ? ». Pas pour noter une idée à garder pour plus tard (/project-idea), une fonctionnalité d'un projet existant (/idea), y ajouter un front ou un back (new-project.ps1 -Add), ni reprendre un site développé ailleurs (/integrate).
+argument-hint: "<n° d'idée | description | nom d'un brouillon>"
+---
+
+# /start-project
+
+Un projet est **défini avant d'être créé** : tant que rien n'existe, changer d'avis ne coûte rien. Quatre documents se valident l'un après l'autre dans `drafts/<app>/`, puis un script crée le dépôt et ses issues.
+
+`architect` conçoit et n'écrit rien. La session pose les questions, relit, écrit les brouillons. L'**utilisateur** valide. Les scripts créent.
+
+| Étape | Document | Validé par |
+|---|---|---|
+| 1. Spécification | `SPEC.md` | l'utilisateur |
+| 2. Architecture | `ARCHITECTURE.md` | l'utilisateur, parmi 2 ou 3 propositions |
+| 3. Roadmap | `ROADMAP.md` | l'utilisateur |
+| 4. Infra | `INFRA.md` | l'utilisateur |
+| 5 et 6. Dépôt et issues | — | l'accord sur l'ensemble |
+
+**Mode essai** : si l'utilisateur demande un essai ou « sans publier », les brouillons s'écrivent comme d'habitude, et l'étape 5 se lance avec `-Local` : ni dépôt GitHub, ni issue, ni `repos.yaml`. L'idée garde son statut.
+
+**L'utilisateur délègue les choix** (« choisis pour moi ») : suivre la recommandation à chaque étape sans attendre, et lister dans le compte rendu chaque choix fait à sa place. La création du dépôt demande quand même un accord explicite, donné d'avance ou à l'étape 5.
+
+## 0. Préparer
+
+1. **Reprendre ou commencer.** `drafts/<app>/` existe : lire ses documents, dire où le démarrage s'est arrêté, et reprendre au premier qui manque. Ne jamais réécrire un brouillon validé sans le demander.
+2. **La source.**
+   - Un numéro : la ligne de `project-ideas/IDEAS.md` et sa page. Sans page, proposer `/project-idea page <n>` d'abord. Une idée `lancée` a déjà son dépôt : le dire et s'arrêter. Une idée `abandonnée` ou `en pause` : demander confirmation.
+   - Une description : chercher une idée proche dans `IDEAS.md`, et proposer d'en partir.
+3. **Le nom** : minuscules, chiffres et tirets, court. Il devient celui du dépôt, de la base et du domaine : le faire confirmer. Il ne doit être ni dans `repos.yaml`, ni dans le dossier.
+4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il commence par « Incomplet », le dire : l'archi et l'infra en dépendent.
+
+## 1. La spécification
+
+Poser **seulement les questions que la source laisse ouvertes**, numérotées, dans un seul message, chacune avec une réponse proposée ; puis attendre. Couvrir : l'objectif, qui s'en sert et depuis où, ce que fait la première version, ce qui est hors périmètre, les données (d'où elles viennent, leur volume, ce qui se passe si on les perd), les services tiers, les contraintes.
+
+Rédiger ensuite `SPEC.md` : objectif, utilisateurs et usages, périmètre par version, hors périmètre, données et volumétrie, contraintes et sécurité, questions ouvertes. **Le quoi, pas le comment** : aucune techno, sauf une contrainte de l'utilisateur. Un service tiers, une API ou un quota dont tout dépend se vérifie sur le web avant de valider.
+
+## 2. L'architecture
+
+Appeler le subagent `architect`, **sans paramètre `model`** :
+
+```
+Propose l'architecture de <app>. Lis drafts/<app>/SPEC.md, docs/catalog/CAPABILITIES.md, docs/catalog/rules.md et docs/adr/.
+Rends 2 ou 3 propositions vraiment différentes, dont la plus petite qui répond au besoin. Pour chacune : archi (une de celles
+du catalogue), options des templates, auth, thème, paquets de libs, composants et flux, modèle de données, avantages,
+inconvénients, coût d'entretien. Puis ta recommandation, et ce que le catalogue ne couvre pas, avec la version du projet qui
+en a besoin. Vérifie que le chart commun sait déployer l'archi, l'auth et l'exposition visées. N'écris aucun fichier.
+```
+
+- **Un besoin non couvert** : le dire tout de suite, et proposer `/evolve <besoin>`. S'il bloque la première version, `/evolve` passe avant la suite. Sinon, la roadmap place ce qui en dépend dans une version suivante, et l'écrit. Ne jamais le contourner dans le projet.
+- Présenter les propositions côte à côte, avec la recommandation, puis **attendre le choix**.
+- Écrire `ARCHITECTURE.md` : vue d'ensemble (schéma en texte), composants et dossiers, données, flux, sécurité, choix retenus et écartés avec leur raison. Ce fichier devient celui du dépôt : il décrit **ce projet**, sans renvoyer aux brouillons.
+
+## 3. La roadmap
+
+Faire découper la spécification par `architect` : des versions qui servent chacune à quelque chose, puis des features **de la taille d'une PR**, tests compris, dans l'ordre où elles se construisent. La première version est la plus petite qu'on utiliserait vraiment. Une page ou une route d'exemple livrée par les templates se retire dans la première feature.
+
+Le format est lu par un script, qui en fait des issues :
+
+```
+## `v0.1` — <nom de la version>
+
+*Objectif : <ce qu'on peut faire une fois la version livrée>.*
+
+1. **<Titre de la feature, qui sera celui de l'issue>**
+   - <ce qu'elle livre>
+   - <ce qu'elle livre>
+2. **<…>**
+
+## Horizon
+
+- <ce qui viendra plus tard, sans issue>
+```
+
+Une ligne numérotée est une feature, et son titre est en gras. Les numéros se suivent d'une version à l'autre. Une version lointaine reste dans « Horizon », sans ligne numérotée : ses issues s'ouvriront par `scripts/publish-roadmap.ps1` quand elle sera détaillée.
+
+Contrôler que chaque point du périmètre de `SPEC.md` a sa feature, et que rien ne s'y ajoute. Faire valider.
+
+## 4. L'infra
+
+Appeler `architect` : il lit les brouillons, le catalogue, `rules.md` et, pour le stockage, les sauvegardes et le CPU, `homelab/docs/07-plateforme-k3s-gitops.md`. Il propose, avec la raison de chaque choix :
+- le cluster, l'exposition et le domaine ;
+- le mode d'auth et les groupes ;
+- la base, sa taille et sa sauvegarde ;
+- les ressources réservées et plafonnées, et **la mémoire qui resterait libre**, comparée à la marge de `rules.md` ;
+- les secrets nécessaires : leur nom et leur rôle, **jamais une valeur** ;
+- les flux sortants.
+
+Faire valider, puis écrire `INFRA.md`. Il part dans le dépôt du projet, qui est **privé** : n'en citer aucun détail dans un dépôt public.
+
+## 5. Créer le dépôt et ses issues
+
+Relire les quatre documents ensemble : un choix d'infra ou un `/evolve` a pu contredire la spécification ou la roadmap. Puis lancer l'essai à blanc, qui ne crée rien, et montrer sa sortie :
+
+```
+pwsh -NoProfile -File scripts/new-project.ps1 -Name <app> -Description "<une phrase>" -Theme <thème> [-Frontend none] [-Backend dotnet] [-Postgres] [-Auth <mode>] [-Google] -WhatIf
+```
+
+Demander l'accord en disant ce qui va se passer : un dépôt GitHub privé, `<n>` issues et `<n>` versions. Après l'accord seulement, relancer sans `-WhatIf`, en arrière-plan : la création prend plusieurs minutes. Le script range les brouillons dans le dépôt, ouvre les issues et écrit leur numéro dans `ROADMAP.md`.
+
+- **Il s'arrête en route** : rapporter l'étape et le message, et suivre ce qu'il conseille. Ne rien supprimer sans accord. Les issues seules se reprennent par `scripts/publish-roadmap.ps1 -Name <app>`, sans doublon.
+- **Contrôler** : les issues et leurs versions (`gh issue list -R <propriétaire>/<app> --limit 100`), les numéros dans `ROADMAP.md` sur `develop`, et l'état des contrôles du dépôt.
+
+Ensuite :
+1. **`repos.yaml`** a reçu l'entrée du projet : la publier par le circuit de `services` (issue, `/ship`, `/audit-pr`). `services` est public : l'entrée ne contient que le nom, l'archi et les ports.
+2. **L'idée passe en `lancée`** : dans `project-ideas/IDEAS.md`, la cellule « Statut » devient `` `lancée` `` et la cellule « Projet » reçoit le lien vers le dépôt. Récupérer d'abord les modifications distantes (`git -C project-ideas pull --ff-only`) et ne toucher que cette ligne. Une idée qui en englobe d'autres : seule la sienne change. Puis, par `git-ops`, sans paramètre `model` :
+
+   ```
+   /start-project : commite et pousse sur main dans project-ideas.
+   1. git -C project-ideas add -- IDEAS.md
+   2. git -C project-ideas commit -m "docs(ideas): mark idea <n> as launched" -- IDEAS.md
+   3. git -C project-ideas push
+   Si une étape échoue ou si un hook la refuse, arrête-toi et rapporte le message exact.
+   ```
+
+## 6. Rendre compte
+
+```
+**/start-project** : <app> — <créé : URL du dépôt | brouillons prêts | arrêté à l'étape …>
+
+Archi : <archi>, auth <mode>, thème <thème>
+Roadmap : <n> versions, <n> features, issues #<a> à #<b>
+Infra prévue : <cluster, exposition, ~n Mio, reste ~n Mio>
+Choix faits à ta place : <… | aucun>
+En attente d'un /evolve : <besoin, et la version qui en dépend | rien>
+Reste à faire : <…>
+```
+
+Puis dire la suite : `/spec` sur la première issue, depuis le dossier du projet. **Le déploiement n'est pas fait** : l'entrée de l'app dans `homelab` se fait à la main d'après `INFRA.md`, quand une première version est publiée.
