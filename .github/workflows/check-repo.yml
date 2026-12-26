@@ -41,7 +41,9 @@ jobs:
           else
             for dir in frontend node; do if [[ -f "$dir/package.json" ]]; then node="$dir"; fi; done
             for dir in backend dotnet; do solutions=("$dir"/*.slnx); if [[ ${#solutions[@]} -gt 0 ]]; then dotnet="$dir"; fi; done
-            [[ -n "$node$dotnet" ]] || { echo "::error::rien à contrôler : ni template, ni front, ni back"; exit 1; }
+            # Un dépôt encore sans brique (bac à sable, app en cours de création) n'est pas en faute : la PR le dit. Limite :
+            # une brique renommée ou déplacée hors de ces dossiers n'est plus contrôlée, et seul ce message le montre.
+            [[ -n "$node$dotnet" ]] || echo "::notice::rien à contrôler : ni template, ni front, ni back"
           fi
           {
             echo "template=$template"
@@ -196,6 +198,8 @@ jobs:
           set -euo pipefail
           # Un job sauté est une brique absente du dépôt ; tout autre résultat que le succès est un échec.
           state=success description='Contrôles du dépôt réussis'
+          # Dans l'ordre de needs : resolve seul a tourné.
+          if [[ "$RESULTS" == 'success skipped skipped skipped' ]]; then description='Rien à contrôler : ni template, ni front, ni back'; fi
           for result in $RESULTS; do
             if [[ "$result" != success && "$result" != skipped ]]; then
               state=failure description='Contrôles du dépôt en échec'

@@ -394,7 +394,7 @@ function Test-CheckBricks([string] $Dir) {
         @{ Name = 'libs'; Expect = 'template= node=node dotnet=dotnet'; Files = 'node/package.json', 'dotnet/Libs.slnx' }
         @{ Name = 'template'; Expect = 'template=true node= dotnet='; Files = 'copier.yml', 'scripts/test.ps1' }
         @{ Name = 'template sans tests'; Reason = 'template sans scripts/test.ps1'; Files = , 'copier.yml' }
-        @{ Name = 'dépôt sans brique'; Reason = 'rien à contrôler'; Files = , 'README.md' }
+        @{ Name = 'dépôt sans brique'; Expect = 'template= node= dotnet='; Files = , 'README.md'; Text = '::notice::rien à contrôler' }
     )
     $errors = 0
     foreach ($c in $cases) {
@@ -402,7 +402,7 @@ function Test-CheckBricks([string] $Dir) {
         if (Test-Path $app) { Remove-Item $app -Recurse -Force }
         foreach ($file in $c.Files) { New-Item -ItemType File -Force (Join-Path $app $file) | Out-Null }
         $r = Invoke-WorkflowStep $script $Dir @{} $app
-        $ok = $c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0 -and ($r.Lines -join ' ') -ceq $c.Expect)
+        $ok = $c.Reason ? ($r.Code -ne 0 -and $r.Out.Contains($c.Reason)) : ($r.Code -eq 0 -and ($r.Lines -join ' ') -ceq $c.Expect -and $r.Out.Contains("$($c.Text)"))
         if ($ok) { Write-Host "contrôles d'un dépôt, $($c.Name) : OK" }
         else { Write-Host "contrôles d'un dépôt, $($c.Name) : attendu $($c.Reason ?? $c.Expect), obtenu (code $($r.Code)) $($r.Out) $($r.Lines -join ' ')" -ForegroundColor Red; $errors++ }
     }
@@ -416,10 +416,11 @@ function Test-CheckReport([string] $Dir) {
     $script = Join-Path $Dir 'report.sh'
     [IO.File]::WriteAllText($script, "gh() { echo `"gh `$*`" >> `"`$GH_LOG`"; }`n" + (Get-WorkflowStepScript 'report' 'check-repo.yml'))
     $cases = @(
-        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success' }
-        @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure' }
-        @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure' }
-        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure' }
+        @{ Name = 'app front et back'; Results = 'success success success skipped'; State = 'success'; Text = 'Contrôles du dépôt réussis' }
+        @{ Name = 'dépôt sans brique'; Results = 'success skipped skipped skipped'; State = 'success'; Text = 'Rien à contrôler' }
+        @{ Name = 'back en échec'; Results = 'success success failure skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'contrôle annulé'; Results = 'success cancelled success skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
+        @{ Name = 'briques introuvables'; Results = 'failure skipped skipped skipped'; State = 'failure'; Text = 'Contrôles du dépôt en échec' }
     )
     $errors = 0
     foreach ($c in $cases) {
@@ -427,7 +428,7 @@ function Test-CheckReport([string] $Dir) {
         Set-Content $log ''
         $r = Invoke-WorkflowStep $script $Dir @{ REPOSITORY = 'o/app'; COMMIT = 'abc'; RESULTS = $c.Results; RUN_URL = 'https://example.invalid/1'; GH_LOG = $log.Replace('\', '/') }
         $calls = @(Get-Content $log | Where-Object { $_ })
-        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks ")
+        $ok = $r.Code -eq 0 -and $calls.Count -eq 1 -and $calls[0].StartsWith("gh api --method POST repos/o/app/statuses/abc -f state=$($c.State) -f context=checks -f description=$($c.Text)")
         if ($ok) { Write-Host "résultat des contrôles, $($c.Name) : OK" }
         else { Write-Host "résultat des contrôles, $($c.Name) : attendu $($c.State), obtenu (code $($r.Code)) $($r.Out) / appels : $($calls -join ' ; ')" -ForegroundColor Red; $errors++ }
     }
@@ -736,6 +737,11 @@ foreach ($name in $Scenario) {
 
     pwsh -NoProfile -File (Join-Path $dest '.harness' 'tools' 'doctor.ps1') -Deep -Offline
     if ($LASTEXITCODE -ne 0) { $failed++ }
+
+    # Le modèle de PR demande l'issue liée, sauf dans le dépôt d'idées, qui n'en a pas.
+    $linked = (Get-Content (Join-Path $dest '.github' 'pull_request_template.md') -Raw).StartsWith('Closes #')
+    if ($linked -eq ($k -ne 'ideas')) { Write-Host 'modèle de PR : OK' }
+    else { Write-Host "modèle de PR : « Closes # » $($linked ? 'en trop' : 'manquant') (kind=$k)" -ForegroundColor Red; $failed++ }
 
     # scripts/launch.ps1 est posé dans une app, un jeu, le bac à sable ou libs qui a un module
     # lançable (react ou dotnet), et nulle part ailleurs.
