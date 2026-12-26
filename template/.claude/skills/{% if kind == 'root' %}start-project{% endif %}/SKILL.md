@@ -28,16 +28,18 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
 
 1. **Reprendre ou commencer.** `drafts/<app>/` existe : lire ses documents, dire où le démarrage s'est arrêté, et reprendre au premier qui manque. Ne jamais réécrire un brouillon validé sans le demander.
 
-   **Le dossier `<app>/` existe, ou `<app>` est dans `repos.yaml`, et son idée n'est pas `lancée`** : la création s'est arrêtée en route, après l'envoi du dépôt, et ses brouillons sont déjà rangés dedans. Ne pas relancer `new-project.ps1`. Vérifier que c'est bien ce projet (`gh repo view <propriétaire>/<app>`, ses `SPEC.md` et `ROADMAP.md`), dire ce qui est fait et ce qui manque, puis reprendre à l'étape 5, dans cet ordre :
-   - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien ;
-   - l'entrée de `repos.yaml` : absente, elle se rédige d'après celle d'un projet voisin, ports compris, et se fait valider ;
+   **Pas de brouillon, mais le dossier `<app>/` existe et son dépôt est sur GitHub** (`gh repo view <propriétaire>/<app>`) : la création s'est peut-être arrêtée après l'envoi, ses brouillons déjà rangés dans le dépôt. Ne pas relancer `new-project.ps1`. Lire `SPEC.md` et `ROADMAP.md` du projet, dire ce qui est fait et ce qui manque (rien, si tout y est : le dire et s'arrêter), puis reprendre dans cet ordre :
+   - l'entrée de `repos.yaml`, sans laquelle les autres scripts refusent le projet : absente, elle se reconstitue **depuis le projet**, dans la forme des autres entrées. L'archi, l'auth, le thème et les ports sont ceux de ses `.copier-answers.*.yml` et de son `compose.yaml` ; un port ne se choisit jamais. La faire valider, puis contrôler avec `scripts/harness-doctor.ps1`, qui compare les ports ;
+   - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien, puis `ROADMAP.md`, où il vient d'écrire leurs numéros, par une PR du projet vers `develop` ;
    - les labels et le Project : `scripts/github-setup.ps1`, qui ne refait que ce qui manque ;
-   - la publication de `repos.yaml`, puis le statut de l'idée.
+   - la publication de `repos.yaml`, puis le statut de l'idée (étape 5).
+
+   Un dossier sans dépôt sur GitHub est un essai local (`-Local`) ou un reste : le dire, et demander quoi en faire.
 2. **La source.**
    - Un numéro : la ligne de `project-ideas/IDEAS.md` et sa page. Sans page, proposer `/project-idea page <n>` d'abord. Une idée `lancée` a déjà son dépôt : le dire et s'arrêter. Une idée `abandonnée` ou `en pause` : demander confirmation.
    - Une description : chercher une idée proche dans `IDEAS.md`, et proposer d'en partir.
 3. **Le nom** : minuscules, chiffres et tirets, court. Il devient celui du dépôt, de la base et du domaine : le faire confirmer. Pour un projet qui commence, il ne doit être ni dans `repos.yaml`, ni dans le dossier (point 1).
-4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1` refait `docs/catalog/CAPABILITIES.md`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il sort en code 1, le catalogue est incomplet : citer ses avertissements, l'archi et l'infra en dépendent. `docs/catalog/rules.md` est écrit à la main et versionné : absent, le clone de `services` n'est pas à jour. Proposer de le mettre à jour ; continuer sans reste possible, en écrivant dans le compte rendu que les règles d'affectation et la marge de mémoire n'ont pas été vérifiées.
+4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1` refait `docs/catalog/CAPABILITIES.md`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il sort en code 1, le catalogue est incomplet : citer ses avertissements, l'archi et l'infra en dépendent. `docs/catalog/rules.md` est écrit à la main et versionné : absent, le clone de `services` n'est pas à jour. Proposer de mettre le clone à jour. On peut aussi continuer sans ce fichier, en écrivant dans le compte rendu que les règles d'affectation et la marge de mémoire n'ont pas été vérifiées.
 5. **L'état des dépôts.** `architect` a les outils d'écriture, et doit seulement répondre. Noter l'état de la racine **et de chaque clone**, que Git ne montre pas depuis la racine, par l'outil PowerShell, et le comparer après chaque appel :
 
    ```
