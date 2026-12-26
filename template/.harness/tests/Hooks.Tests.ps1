@@ -1888,8 +1888,8 @@ Describe 'doctor : imports d''AGENTS.md' {
         $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
             pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
         }
-        # Un détail long passe à la ligne dans le tableau.
-        $out -replace '\s+', ' ' | Should -Match "imports\s+$Expected"
+        # Un détail long passe à la ligne dans le tableau, même au milieu d'un mot sur une console étroite.
+        $out -replace '\s+' | Should -Match ("imports$Expected" -replace '\\s\+|\s')
     }
 }
 
@@ -2060,7 +2060,8 @@ Describe 'modules installés' {
     }
 }
 
-Describe 'lint infra (module infra)' -Skip:(-not $HasInfra) {
+# Sous Windows seulement, le système des postes : ansible-lint y passe par WSL, et le PATH réduit des faux outils est le sien.
+Describe 'lint infra (module infra)' -Skip:(-not $HasInfra -or -not $IsWindows) {
     BeforeAll {
         # Copie jetable du harness dans un dépôt vide, et de faux outils sur un PATH réduit : les
         # vrais outils ne tournent pas, et un outil absent du PATH l'est vraiment.

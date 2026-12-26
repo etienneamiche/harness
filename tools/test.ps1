@@ -597,18 +597,18 @@ exit 0
         @{ Name = 'launch, migration réussie'; Script = $launch; Args = @(); Calls = @(($migrate -f 'testapp'), 'dotnet watch') }
     )
     New-Item -ItemType Directory -Force (Join-Path $Project 'backend' 'src' 'Test.Data'), (Join-Path $Project 'backend' 'src' 'Test.Api') | Out-Null
-    $path = $env:Path
+    $path = $env:PATH
     $errors = 0
     foreach ($c in $cases) {
         $log = Join-Path $Dir 'calls.log'
         Set-Content -LiteralPath $log ''
         if ($c.NoCompose) { Remove-Item -LiteralPath $compose -ErrorAction SilentlyContinue } else { Set-Content -LiteralPath $compose 'name: testapp' }
         if ($c.ExtraData) { New-Item -ItemType Directory -Force $extraData | Out-Null }
-        $env:Path = $c.NoTools ? $empty : "$bin$([IO.Path]::PathSeparator)$path"
+        $env:PATH = $c.NoTools ? $empty : "$bin$([IO.Path]::PathSeparator)$path"
         $env:FAKE_LOG = $log; $env:FAKE_TABLES = $c.Tables; $env:FAKE_CONFIG = $c.Config; $env:FAKE_FAIL = $c.Fail
         try { $out = & $pwsh -NoProfile -File $c.Script @($c.Args) 2>&1 | Out-String; $code = $LASTEXITCODE }
         finally {
-            $env:Path = $path
+            $env:PATH = $path
             Remove-Item Env:FAKE_LOG, Env:FAKE_TABLES, Env:FAKE_CONFIG, Env:FAKE_FAIL -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $extraData -ErrorAction SilentlyContinue
         }

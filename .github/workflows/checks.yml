@@ -1,0 +1,164 @@
+# Contrôle le harness lui-même, sur chaque PR et sur main : ses scénarios (projets générés, doctor, autotests des hooks),
+# puis chaque archi que génèrent les templates, avec le harness de ce commit.
+#
+# Le code d'une PR s'exécute ici : lecture seule, aucun secret. `checks`, le dernier job, est le seul résultat que la
+# protection de main exige : la liste des autres peut changer sans y toucher.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COPIER_VERSION: 9.19.1
+  # Une nouvelle version change aussi les deux empreintes, celles de sa page de publication.
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_LINUX: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  GITLEAKS_WINDOWS: d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scenario:
+    name: ${{ matrix.scenario }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        scenario: [sandbox, python, dotnet, root, libs, infra, template, migration, 'invalid,invalid2,invalid3']
+        include:
+          # Le système des postes : les hooks y passent par d'autres chemins et un autre bash.
+          - { os: windows-latest, scenario: sandbox }
+          - { os: windows-latest, scenario: infra }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # Copier a besoin de l'historique et des tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # gitleaks : le hook pre-commit des projets générés refuse tout commit sans lui. Son empreinte vient de sa version publiée.
+      - name: Installer Copier, Pester et gitleaks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pipx install "copier==$env:COPIER_VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Install-Module Pester -RequiredVersion 6.3.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          $file, $hash = $IsWindows ?
+            @("gitleaks_${env:GITLEAKS_VERSION}_windows_x64.zip", $env:GITLEAKS_WINDOWS) :
+            @("gitleaks_${env:GITLEAKS_VERSION}_linux_x64.tar.gz", $env:GITLEAKS_LINUX)
+          $archive = Join-Path $env:RUNNER_TEMP $file
+          Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$env:GITLEAKS_VERSION/$file" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+          if ((Get-FileHash $archive).Hash -ne $hash) { throw "empreinte inattendue pour $file" }
+          $bin = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'gitleaks')
+          tar -xf $archive -C $bin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$bin" >> $env:GITHUB_PATH
+      - name: Lancer le scénario
+        shell: pwsh
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          # Comme sur un poste (setup-workstation.ps1) : les chemins des templates dépassent la limite de Windows.
+          git config --global core.longpaths true
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          ./tools/test.ps1 -Scenario ($env:SCENARIO -split ',') -Keep
+          exit $LASTEXITCODE
+      # Le doctor ne nomme que trois tests en échec, sans leur message.
+      - name: Détailler les autotests en échec
+        if: failure()
+        shell: pwsh
+        run: |
+          $env:HARNESS_SKIP_PLUGINS = '1'
+          foreach ($tests in Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'harness-test-*' | Get-ChildItem -Directory -Recurse -Depth 3 -Force -Filter tests | Where-Object FullName -Match '[\\/]\.harness[\\/]tests$') {
+            $result = Invoke-Pester -Path $tests.FullName -PassThru -Output None
+            foreach ($test in $result.Failed) { "✗ $($test.ExpandedPath)"; $test.ErrorRecord | ForEach-Object { "    $($_.Exception.Message)" } }
+          }
+
+  archi:
+    name: ${{ matrix.template }}
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [template-react, template-dotnet]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # scripts/test.ps1 d'un template lit le harness, et template-react le back de template-dotnet, dans les dossiers voisins :
+      # le harness de ce commit y prend la place de la version publiée.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/template-dotnet
+          persist-credentials: false
+          fetch-depth: 0
+          path: template-dotnet
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.template == 'template-react'
+        with:
+          repository: ${{ github.repository_owner }}/template-react
+          persist-credentials: false
+          fetch-depth: 0
+          path: template-react
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: template-dotnet/template/global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Installer Copier et pnpm
+        run: |
+          pipx install "copier==$COPIER_VERSION"
+          npm install --global pnpm@10.34.9
+      - name: Générer et tester chaque archi
+        working-directory: ${{ matrix.template }}
+        # Pas « shell: pwsh » : il rendrait le code de la dernière commande du script, un refus attendu de Copier.
+        run: pwsh -NoProfile -File scripts/test.ps1
+
+  secrets:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Chercher un secret dans l'historique
+        run: |
+          set -euo pipefail
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$file"
+          echo "$GITLEAKS_LINUX  $RUNNER_TEMP/$file" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+
+  checks:
+    name: checks
+    # Tous les autres jobs : un oubli ici laisserait passer son échec.
+    needs: [scenario, archi, secrets]
+    # Même après un échec : un job sauté passerait pour réussi aux yeux de la protection de main.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Tout doit avoir réussi
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [[ "$result" == success ]] || exit 1; done

@@ -204,4 +204,6 @@ Copier ajoute, renomme et supprime seul les fichiers du harness. Une migration s
 ./tools/test.ps1 -Scenario sandbox -Keep
 ```
 
+Sur chaque PR et sur `main`, [`checks.yml`](.github/workflows/checks.yml) de ce dépôt rejoue ces scénarios sur Linux, deux d'entre eux sur Windows, puis les tests de `template-react` et `template-dotnet` avec le harness de la PR. À ne pas confondre avec le `checks.yml` que le harness pose dans un projet.
+
 Versions : semver, tags `vX.Y.Z` sur `main`, notes dans [CHANGELOG.md](CHANGELOG.md).
