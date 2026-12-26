@@ -22,27 +22,35 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
 
 **L'utilisateur délègue les choix** (« choisis pour moi ») : suivre la recommandation à chaque étape sans attendre, et lister dans le compte rendu chaque choix fait à sa place. La création du dépôt demande quand même un accord explicite, donné d'avance ou à l'étape 5.
 
+**Rien ne part sur GitHub sans accord** : ni dépôt, ni issue, ni PR, ni statut d'idée. `services` et `harness` sont publics : une issue, une PR ou un commit n'y cite rien de `SPEC.md`, d'`INFRA.md`, ni d'un dépôt privé.
+
 ## 0. Préparer
 
 1. **Reprendre ou commencer.** `drafts/<app>/` existe : lire ses documents, dire où le démarrage s'est arrêté, et reprendre au premier qui manque. Ne jamais réécrire un brouillon validé sans le demander.
+
+   **Le dossier `<app>/` existe, ou `<app>` est dans `repos.yaml`, et son idée n'est pas `lancée`** : la création s'est arrêtée en route, après l'envoi du dépôt, et ses brouillons sont déjà rangés dedans. Ne pas relancer `new-project.ps1`. Vérifier que c'est bien ce projet (`gh repo view <propriétaire>/<app>`, ses `SPEC.md` et `ROADMAP.md`), dire ce qui est fait et ce qui manque, puis reprendre à l'étape 5, dans cet ordre :
+   - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien ;
+   - l'entrée de `repos.yaml` : absente, elle se rédige d'après celle d'un projet voisin, ports compris, et se fait valider ;
+   - les labels et le Project : `scripts/github-setup.ps1`, qui ne refait que ce qui manque ;
+   - la publication de `repos.yaml`, puis le statut de l'idée.
 2. **La source.**
    - Un numéro : la ligne de `project-ideas/IDEAS.md` et sa page. Sans page, proposer `/project-idea page <n>` d'abord. Une idée `lancée` a déjà son dépôt : le dire et s'arrêter. Une idée `abandonnée` ou `en pause` : demander confirmation.
    - Une description : chercher une idée proche dans `IDEAS.md`, et proposer d'en partir.
-3. **Le nom** : minuscules, chiffres et tirets, court. Il devient celui du dépôt, de la base et du domaine : le faire confirmer. Il ne doit être ni dans `repos.yaml`, ni dans le dossier.
-4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1` refait `docs/catalog/CAPABILITIES.md`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il commence par « Incomplet », le dire : l'archi et l'infra en dépendent. `docs/catalog/rules.md` est écrit à la main et versionné : absent, le clone de `services` n'est pas à jour.
+3. **Le nom** : minuscules, chiffres et tirets, court. Il devient celui du dépôt, de la base et du domaine : le faire confirmer. Pour un projet qui commence, il ne doit être ni dans `repos.yaml`, ni dans le dossier (point 1).
+4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1` refait `docs/catalog/CAPABILITIES.md`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il sort en code 1, le catalogue est incomplet : citer ses avertissements, l'archi et l'infra en dépendent. `docs/catalog/rules.md` est écrit à la main et versionné : absent, le clone de `services` n'est pas à jour. Proposer de le mettre à jour ; continuer sans reste possible, en écrivant dans le compte rendu que les règles d'affectation et la marge de mémoire n'ont pas été vérifiées.
 5. **L'état des dépôts.** `architect` a les outils d'écriture, et doit seulement répondre. Noter l'état de la racine **et de chaque clone**, que Git ne montre pas depuis la racine, par l'outil PowerShell, et le comparer après chaque appel :
 
    ```
    @('.') + (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
    ```
 
-   `drafts/`, ignoré par Git, se contrôle à la lecture : la session seule y écrit.
+   À la racine, un fichier hors de la liste blanche du `.gitignore` n'apparaît pas, `drafts/` compris : une comparaison sans écart ne prouve pas tout. `drafts/` se contrôle à la lecture : la session seule y écrit.
 
 ## 1. La spécification
 
 Poser **seulement les questions que la source laisse ouvertes**, numérotées, dans un seul message, chacune avec une réponse proposée ; puis attendre. Couvrir : l'objectif, qui s'en sert et depuis où, ce que fait la première version, ce qui est hors périmètre, les données (d'où elles viennent, leur volume, ce qui se passe si on les perd), les services tiers, les contraintes.
 
-Rédiger ensuite `SPEC.md` : objectif, utilisateurs et usages, périmètre par version, hors périmètre, données et volumétrie, contraintes et sécurité, questions ouvertes. **Le quoi, pas le comment** : aucune techno, sauf une contrainte de l'utilisateur. Un service tiers, une API ou un quota dont tout dépend se vérifie sur le web avant de valider.
+Rédiger ensuite `SPEC.md` : objectif, utilisateurs et usages, périmètre par version, hors périmètre, données et volumétrie, contraintes et sécurité, questions ouvertes. **Le quoi, pas le comment** : aucune techno, sauf une contrainte de l'utilisateur. Un service tiers, une API ou un quota dont tout dépend se vérifie sur le web. **Faire valider `SPEC.md`** avant de passer à l'architecture.
 
 ## 2. L'architecture
 
@@ -58,7 +66,7 @@ en a besoin. Vérifie que le chart commun sait déployer l'archi, l'auth et l'ex
 
 - **Un besoin non couvert** : le dire tout de suite, et proposer `/evolve <besoin>`. S'il bloque la première version, `/evolve` passe avant la suite. Sinon, la roadmap place ce qui en dépend dans une version suivante, et l'écrit. Ne jamais le contourner dans le projet.
 - Présenter les propositions côte à côte, avec la recommandation, puis **attendre le choix**.
-- Écrire `ARCHITECTURE.md` : vue d'ensemble (schéma en texte), composants et dossiers, données, flux, sécurité, choix retenus et écartés avec leur raison. Ce fichier devient celui du dépôt : il décrit **ce projet**, sans renvoyer aux brouillons.
+- Écrire `ARCHITECTURE.md` : vue d'ensemble (schéma en texte), composants et dossiers, données, flux, sécurité, choix retenus et écartés avec leur raison. Ce fichier devient celui du dépôt : il décrit **ce projet**, sans renvoyer aux brouillons. **Le faire valider** : le choix d'une proposition ne vaut pas accord sur le document.
 
 ## 3. La roadmap
 
@@ -105,22 +113,24 @@ Relire les quatre documents ensemble : un choix d'infra ou un `/evolve` a pu con
 pwsh -NoProfile -File scripts/new-project.ps1 -Name <app> -Description "<une phrase>" -Theme <thème> [-Frontend none] [-Backend dotnet] [-Postgres] [-Auth <mode>] [-Google] -WhatIf
 ```
 
-Demander l'accord en disant ce qui va se passer : un dépôt GitHub privé, `<n>` issues et `<n>` versions. Après l'accord seulement, relancer sans `-WhatIf`, en arrière-plan : la création prend plusieurs minutes. Le script range les brouillons dans le dépôt, ouvre les issues et écrit leur numéro dans `ROADMAP.md`.
+Demander l'accord en disant ce qui va se passer : un dépôt GitHub privé, `<n>` issues et `<n>` versions, puis une issue et une PR dans `services` pour `repos.yaml`, et l'idée qui passe en `lancée`. Après l'accord seulement, relancer sans `-WhatIf`, en arrière-plan : la création prend plusieurs minutes. Le script range les brouillons dans le dépôt, ouvre les issues et écrit leur numéro dans `ROADMAP.md`.
 
 - **Il s'arrête en route** : rapporter l'étape et le message, et suivre ce qu'il conseille. Ne rien supprimer sans accord. Les issues seules se reprennent par `scripts/publish-roadmap.ps1 -Name <app>`, sans doublon.
-- **Contrôler** : les issues et leurs versions (`gh issue list -R <propriétaire>/<app> --limit 100`), les numéros dans `ROADMAP.md` sur `develop`, et l'état des contrôles du dépôt.
+- **Contrôler** : les issues et leurs versions (`gh issue list -R <propriétaire>/<app> --limit 100 --json number,title,milestone --jq '.[] | "\(.number) [\(.milestone.title // "aucune")] \(.title)"'`), les numéros dans `ROADMAP.md` sur `develop`, et l'état des contrôles du dépôt.
 
 Ensuite :
 1. **`repos.yaml`** a reçu l'entrée du projet : la publier par le circuit de `services` (issue, `/ship`, `/audit-pr`). `services` est public : l'entrée ne contient que le nom, l'archi et les ports.
-2. **L'idée passe en `lancée`** : dans `project-ideas/IDEAS.md`, la cellule « Statut » devient `` `lancée` `` et la cellule « Projet » reçoit le lien vers le dépôt. Récupérer d'abord les modifications distantes (`git -C project-ideas pull --ff-only`) et ne toucher que cette ligne. Une idée qui en englobe d'autres : seule la sienne change. Puis, par `git-ops`, sans paramètre `model` :
+2. **L'idée passe en `lancée`** : dans `project-ideas/IDEAS.md`, la cellule « Statut » devient `` `lancée` `` et la cellule « Projet » reçoit le lien vers le dépôt. D'abord, `git -C project-ideas status -sb -- IDEAS.md` : le clone est sur `main` et `IDEAS.md` n'a pas de modification locale. Sinon, le dire et s'arrêter là : une modification en cours appartient à l'utilisateur, et le commit l'emporterait. Récupérer ensuite les modifications distantes (`git -C project-ideas pull --ff-only`) et ne toucher que cette ligne. Une idée qui en englobe d'autres : seule la sienne change. Puis, par `git-ops`, sans paramètre `model` :
 
    ```
    /start-project : commite et pousse sur main dans project-ideas.
    1. git -C project-ideas add -- IDEAS.md
    2. git -C project-ideas commit -m "docs(ideas): mark idea <n> as launched" -- IDEAS.md
    3. git -C project-ideas push
-   Si une étape échoue ou si un hook la refuse, arrête-toi et rapporte le message exact.
+   Rends le hash du commit. Si une étape échoue ou si un hook la refuse, arrête-toi et rapporte le message exact.
    ```
+
+   Push refusé, parce qu'une idée a été notée entre-temps : `git-ops` récupère (`git -C project-ideas pull --rebase`), repousse et rend le nouveau hash. Sur un conflit, il s'arrête, et le skill le rapporte sans le résoudre seul.
 
 ## 6. Rendre compte
 
@@ -131,6 +141,7 @@ Archi : <archi>, auth <mode>, thème <thème>
 Roadmap : <n> versions, <n> features, issues #<a> à #<b>
 Infra prévue : <cluster, exposition, ~n Mio, reste ~n Mio>
 Choix faits à ta place : <… | aucun>
+Non vérifié : <catalogue incomplet, rules.md absent… | rien>
 En attente d'un /evolve : <besoin, et la version qui en dépend | rien>
 Reste à faire : <…>
 ```
