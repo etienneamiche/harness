@@ -86,7 +86,7 @@ Dans une app, un jeu ou un bac à sable qui a le module `react` ou `dotnet`, le 
 - **Une version publiée ne se remplace jamais.** Toutes les images sont contrôlées avant le premier envoi. Un envoi interrompu se reprend en relançant le workflow : une image déjà poussée par le même commit est gardée.
 - **Un envoi refusé est retenté deux fois**, après 10 puis 30 secondes : GHCR refuse souvent le premier envoi d'un nouveau paquet, tout en le créant.
 - **Une image poussée la première fois est privée**, même depuis un dépôt public. Elle le reste.
-- **Les tests ne sont pas relancés** : la CI complète des apps vient en phase 10 de `services`.
+- **Les tests ne sont pas relancés** : `checks.yml` les a passés sur la PR, avant le tag.
 
 ## Mettre à jour les paquets et les images de base
 
