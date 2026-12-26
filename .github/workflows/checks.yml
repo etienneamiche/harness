@@ -69,8 +69,18 @@ jobs:
           git config --global core.longpaths true
           git config --global user.name ci
           git config --global user.email ci@example.invalid
-          ./tools/test.ps1 -Scenario ($env:SCENARIO -split ',')
+          ./tools/test.ps1 -Scenario ($env:SCENARIO -split ',') -Keep
           exit $LASTEXITCODE
+      # Le doctor ne nomme que trois tests en échec, sans leur message.
+      - name: Détailler les autotests en échec
+        if: failure()
+        shell: pwsh
+        run: |
+          $env:HARNESS_SKIP_PLUGINS = '1'
+          foreach ($tests in Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'harness-test-*' | Get-ChildItem -Directory -Recurse -Depth 3 -Force -Filter tests | Where-Object FullName -Match '[\\/]\.harness[\\/]tests$') {
+            $result = Invoke-Pester -Path $tests.FullName -PassThru -Output None
+            foreach ($test in $result.Failed) { "✗ $($test.ExpandedPath)"; $test.ErrorRecord | ForEach-Object { "    $($_.Exception.Message)" } }
+          }
 
   archi:
     name: ${{ matrix.template }}
