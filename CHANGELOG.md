@@ -9,10 +9,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ### Modifié
 - **`architect` lit le catalogue** de `services` (#167) avant de proposer une archi ou une infra, et dit quand il manque. **À la mise à jour** : dans une app clonée sous `services`, Claude Code peut demander une fois l'accès à `../docs/catalog/`.
-- **Modèle de PR sans `Closes #`** (#161) dans les dépôts dont les PR n'ont pas d'issue : `ideas` et `infra`. **À la mise à jour** : rien à faire.
+- **Modèle de PR sans `Closes #`** (#161) dans le dépôt d'idées, dont les PR n'ont pas d'issue. **À la mise à jour** : rien à faire.
 
 ### Corrigé
-- **Dépôt sans front ni back** (#161) : `checks.yml` y échouait. Il passe, et le statut posé sur le commit dit qu'il n'y avait rien à contrôler. **À la mise à jour** : rien à faire.
+- **Dépôt sans front ni back** (#161) : `checks.yml` y échouait. Il passe, et le statut posé sur le commit dit qu'il n'y avait rien à contrôler. Le bac à sable garde ses workflows d'app, même vide : il existe pour essayer le harness. **À la mise à jour** : rien à faire.
 - **Autotests d'un projet sans module** (#160) : quatre tests de `doctor.ps1 -Deep` échouaient dans un tel dépôt cloné, comme la racine `services` ou un template.
 
 ## [0.8.1] - 2026-12-25
