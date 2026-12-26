@@ -37,7 +37,7 @@ Regrouper ce qui a **la même cause** dans plusieurs dépôts : c'est un seul co
 
 `/audit-all paquet <nom>`, pour une faille ou une version cassée : `pwsh -NoProfile -File scripts/audit.ps1 -Package <nom>` liste les dépôts qui le déclarent et la version demandée. Seules les dépendances **déclarées** sont vues, pas celles qu'apporte un autre paquet : le dire.
 
-Pour ouvrir une issue `bug` dans chaque dépôt touché, montrer le titre et le corps, puis la liste obtenue avec `-IssueTitle "<titre>" -IssueBody "<corps>" -WhatIf`. Après l'accord, faire lancer par `git-ops` la même commande sans `-WhatIf`. Un dépôt qui a déjà cette issue est sauté.
+Pour ouvrir une issue `bug` dans chaque dépôt touché, montrer le titre et le corps, puis la liste obtenue par `pwsh -NoProfile -File scripts/audit.ps1 -Package <nom> -IssueTitle "<titre>" -IssueBody "<corps>" -WhatIf`. Après l'accord, faire lancer par `git-ops` la même commande sans `-WhatIf`. Un dépôt qui a déjà cette issue est sauté.
 
 ## 5. Rendre compte
 

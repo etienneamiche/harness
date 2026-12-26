@@ -30,6 +30,7 @@ Appeler le subagent `auditor`, **sans paramètre `model`** :
 
 ```
 Audit d'intégration, pas une revue de PR : ne publie rien, aucun marqueur de verdict, ne modifie aucun fichier.
+Ton guide de revue (review-guide.md) ne s'applique pas ici : la grille ci-dessous le remplace.
 Site : <chemin>, commit <sha>. Contexte donné par l'utilisateur : <…>.
 Exécution : <rien | commandes autorisées par l'utilisateur>.
 Suis la grille .claude/skills/integrate/references/grid.md, point par point. Compare aux capacités de
@@ -38,9 +39,10 @@ Un secret trouvé dans le code ou l'historique se signale par son fichier et sa 
 Rends le rapport au format de la grille, avec un chemin:ligne pour chaque constat, et ce que tu n'as pas pu vérifier.
 ```
 
-`docs/catalog/CAPABILITIES.md` absent : lancer d'abord `pwsh -NoProfile -File scripts/build-catalog.ps1`.
+Avant l'appel, refaire le catalogue : `pwsh -NoProfile -File scripts/build-catalog.ps1`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il sort en code 1, il est incomplet : citer ses avertissements.
 
 Relire le rapport avant de le montrer :
+- vérifier **sur le web** ce que `auditor` ne peut pas établir : fin de support des versions citées, avec sa date et sa source, failles connues et abandon des paquets signalés. Ce qui n'a pas pu l'être va dans « Non vérifié » ;
 - ouvrir les fichiers cités par les constats bloquants et importants : un constat faux coûte une issue inutile ;
 - rien ne propose de réécrire le métier, ni de changer de langage ou de framework sans raison forte ;
 - l'état du site est le même qu'à l'étape 1 (`git -C <site> status --porcelain`).
@@ -74,7 +76,7 @@ Montrer le plan entier (titres, corps, dépôts), et **attendre l'accord**. L'ut
 ## 5. Publier
 
 Après l'accord :
-1. **Le dépôt.** Le site a besoin d'un dépôt GitHub : s'il n'en a pas, l'utilisateur le crée (`gh repo create`, réservé à sa main), privé par défaut. Son entrée dans `repos.yaml` (`kind: app`, archi équivalente, ports du premier bloc de dix libre : front +0, back +1, base +2, que `scripts/harness-doctor.ps1` contrôle) passe par le circuit de `services` : issue, `/ship`, `/audit-pr`. `scripts/github-setup.ps1` pose ensuite les labels, dont `integration`, avant les issues.
+1. **Le dépôt.** Le site a besoin d'un dépôt GitHub : s'il n'en a pas, l'utilisateur le crée (`gh repo create`, réservé à sa main), privé par défaut. Son entrée dans `repos.yaml` (`kind: app`, `visibility`, `status: active`, sans quoi les scripts l'ignorent, archi équivalente, ports du premier bloc de dix libre : `front` +0, `back` +1, `db` +2, que `scripts/harness-doctor.ps1` contrôle) passe par le circuit de `services` : issue, `/ship`, `/audit-pr`. `scripts/github-setup.ps1` pose ensuite les labels, dont `integration`, avant les issues. Il passe sur tous les dépôts actifs : montrer d'abord ce que donne `-WhatIf`.
 2. **Le rapport** va dans `docs/INTEGRATION.md` du site, avec la première PR. Dans un dépôt public, en retirer d'abord les failles encore ouvertes et tout détail du homelab.
 3. **Les issues**, par `git-ops`, dans l'ordre du plan :
 

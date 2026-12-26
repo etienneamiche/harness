@@ -6,7 +6,7 @@ Pour chaque point : ce que le site fait, preuve à l'appui (`chemin:ligne`), et 
 
 ## Les points
 
-1. **Stack** : langages, frameworks, versions, et celles qui ne sont plus maintenues (à vérifier sur le web, avec la date de fin de support). Gestionnaire de paquets, lockfile.
+1. **Stack** : langages, frameworks, versions déclarées et verrouillées. Tu n'as pas accès au web : cite celles qui semblent anciennes, sans affirmer qu'elles ne sont plus maintenues, la session le vérifiera. Gestionnaire de paquets, lockfile.
 2. **Archi équivalente** : l'archi du catalogue la plus proche, et ce qui n'y rentre pas.
 3. **Structure** : un dépôt ou plusieurs, place du front et du back, code généré, fichiers lourds dans Git.
 4. **Secrets et configuration** : secrets dans le code, dans la configuration commitée ou dans l'historique ; configuration lue au démarrage, ou figée au build.
@@ -15,7 +15,7 @@ Pour chaque point : ce que le site fait, preuve à l'appui (`chemin:ligne`), et 
 7. **Déploiement** : Dockerfile (utilisateur sans privilège, système de fichiers en lecture seule, taille), ports, routes `/healthz` et `/ready`, arrêt propre, plusieurs exemplaires possibles ou non, tâches planifiées.
 8. **CI et versions** : ce qui tourne à chaque commit, tags, changelog.
 9. **Qualité** : lint, formatage, tests (nombre, ce qu'ils couvrent, s'ils passent quand tu as le droit de les lancer).
-10. **Dépendances** : failles connues, paquets abandonnés, ce qui ferait double emploi avec `libs`.
+10. **Dépendances** : les paquets directs qui comptent et leur version, ceux dont une faille ou l'abandon est à vérifier par la session, ce qui ferait double emploi avec `libs`.
 11. **Interface** : thème, composants maison, accessibilité, langues.
 12. **Capacités manquantes** : ce dont le site a besoin et que le catalogue ne couvre pas (stockage de fichiers, file d'attente, e-mails, temps réel…).
 
@@ -27,7 +27,7 @@ Pour chaque point : ce que le site fait, preuve à l'appui (`chemin:ligne`), et 
 
 Effort : **S** (moins d'une demi-journée), **M** (une PR), **L** (plusieurs PR, à découper).
 
-Un écart n'est pas un défaut : une bibliothèque différente de la nôtre, qui marche et se met à jour, se garde. Ne propose jamais de réécrire le métier. Une réécriture se justifie seulement par une version abandonnée ou une faille sans correctif, et le rapport le démontre.
+Un écart n'est pas un défaut : une bibliothèque différente de la nôtre, qui marche et se met à jour, se garde. Ne propose jamais de réécrire le métier. Une réécriture se justifie seulement par une version abandonnée ou une faille sans correctif : propose-la sous réserve, la session le démontre avant de la garder.
 
 ## Format du rapport
 
