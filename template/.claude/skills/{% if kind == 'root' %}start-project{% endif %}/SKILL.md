@@ -29,7 +29,14 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
    - Un numéro : la ligne de `project-ideas/IDEAS.md` et sa page. Sans page, proposer `/project-idea page <n>` d'abord. Une idée `lancée` a déjà son dépôt : le dire et s'arrêter. Une idée `abandonnée` ou `en pause` : demander confirmation.
    - Une description : chercher une idée proche dans `IDEAS.md`, et proposer d'en partir.
 3. **Le nom** : minuscules, chiffres et tirets, court. Il devient celui du dépôt, de la base et du domaine : le faire confirmer. Il ne doit être ni dans `repos.yaml`, ni dans le dossier.
-4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il commence par « Incomplet », le dire : l'archi et l'infra en dépendent.
+4. **Le catalogue** : `pwsh -NoProfile -File scripts/build-catalog.ps1` refait `docs/catalog/CAPABILITIES.md`, après avoir proposé `scripts/pull-all.ps1` si les clones datent. S'il commence par « Incomplet », le dire : l'archi et l'infra en dépendent. `docs/catalog/rules.md` est écrit à la main et versionné : absent, le clone de `services` n'est pas à jour.
+5. **L'état des dépôts.** `architect` a les outils d'écriture, et doit seulement répondre. Noter l'état de la racine **et de chaque clone**, que Git ne montre pas depuis la racine, par l'outil PowerShell, et le comparer après chaque appel :
+
+   ```
+   '.', (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { $_ } | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
+   ```
+
+   `drafts/`, ignoré par Git, se contrôle à la lecture : la session seule y écrit.
 
 ## 1. La spécification
 
@@ -46,7 +53,7 @@ Propose l'architecture de <app>. Lis drafts/<app>/SPEC.md, docs/catalog/CAPABILI
 Rends 2 ou 3 propositions vraiment différentes, dont la plus petite qui répond au besoin. Pour chacune : archi (une de celles
 du catalogue), options des templates, auth, thème, paquets de libs, composants et flux, modèle de données, avantages,
 inconvénients, coût d'entretien. Puis ta recommandation, et ce que le catalogue ne couvre pas, avec la version du projet qui
-en a besoin. Vérifie que le chart commun sait déployer l'archi, l'auth et l'exposition visées. N'écris aucun fichier.
+en a besoin. Vérifie que le chart commun sait déployer l'archi, l'auth et l'exposition visées. N'écris aucun fichier, dans aucun dépôt.
 ```
 
 - **Un besoin non couvert** : le dire tout de suite, et proposer `/evolve <besoin>`. S'il bloque la première version, `/evolve` passe avant la suite. Sinon, la roadmap place ce qui en dépend dans une version suivante, et l'écrit. Ne jamais le contourner dans le projet.
@@ -55,7 +62,7 @@ en a besoin. Vérifie que le chart commun sait déployer l'archi, l'auth et l'ex
 
 ## 3. La roadmap
 
-Faire découper la spécification par `architect` : des versions qui servent chacune à quelque chose, puis des features **de la taille d'une PR**, tests compris, dans l'ordre où elles se construisent. La première version est la plus petite qu'on utiliserait vraiment. Une page ou une route d'exemple livrée par les templates se retire dans la première feature.
+Faire découper la spécification par `architect`, qui rend le texte sans l'écrire : des versions qui servent chacune à quelque chose, puis des features **de la taille d'une PR**, tests compris, dans l'ordre où elles se construisent. La première version est la plus petite qu'on utiliserait vraiment. Une page ou une route d'exemple livrée par les templates se retire dans la première feature.
 
 Le format est lu par un script, qui en fait des issues :
 
@@ -74,13 +81,13 @@ Le format est lu par un script, qui en fait des issues :
 - <ce qui viendra plus tard, sans issue>
 ```
 
-Une ligne numérotée est une feature, et son titre est en gras. Les numéros se suivent d'une version à l'autre. Une version lointaine reste dans « Horizon », sans ligne numérotée : ses issues s'ouvriront par `scripts/publish-roadmap.ps1` quand elle sera détaillée.
+Une ligne numérotée est une feature, et son titre est en gras : sans gras, le script la refuse. Les numéros se suivent d'une version à l'autre. Une version lointaine reste dans « Horizon », sans ligne numérotée : ses issues s'ouvriront par `scripts/publish-roadmap.ps1` quand elle sera détaillée.
 
 Contrôler que chaque point du périmètre de `SPEC.md` a sa feature, et que rien ne s'y ajoute. Faire valider.
 
 ## 4. L'infra
 
-Appeler `architect` : il lit les brouillons, le catalogue, `rules.md` et, pour le stockage, les sauvegardes et le CPU, `homelab/docs/07-plateforme-k3s-gitops.md`. Il propose, avec la raison de chaque choix :
+Appeler `architect`, toujours sans fichier écrit : il lit les brouillons, le catalogue, `rules.md` et, pour le stockage, les sauvegardes et le CPU, `homelab/docs/07-plateforme-k3s-gitops.md`. Il propose, avec la raison de chaque choix :
 - le cluster, l'exposition et le domaine ;
 - le mode d'auth et les groupes ;
 - la base, sa taille et sa sauvegarde ;
