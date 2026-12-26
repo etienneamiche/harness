@@ -2060,7 +2060,8 @@ Describe 'modules installés' {
     }
 }
 
-Describe 'lint infra (module infra)' -Skip:(-not $HasInfra) {
+# Sur un poste seulement : ansible-lint y passe par WSL.
+Describe 'lint infra (module infra)' -Skip:(-not $HasInfra -or -not $IsWindows) {
     BeforeAll {
         # Copie jetable du harness dans un dépôt vide, et de faux outils sur un PATH réduit : les
         # vrais outils ne tournent pas, et un outil absent du PATH l'est vraiment.
