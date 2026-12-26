@@ -65,6 +65,8 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenario }}
         run: |
+          # Comme sur un poste (setup-workstation.ps1) : les chemins des templates dépassent la limite de Windows.
+          git config --global core.longpaths true
           git config --global user.name ci
           git config --global user.email ci@example.invalid
           ./tools/test.ps1 -Scenario ($env:SCENARIO -split ',')
