@@ -1,0 +1,55 @@
+# Contrôle le harness lui-même, sur chaque PR et sur main : ses scénarios (projets générés, doctor, autotests des hooks),
+# puis chaque archi que génèrent les templates, avec le harness de ce commit.
+#
+# Le code d'une PR s'exécute ici : lecture seule, aucun secret. `checks`, le dernier job, est le seul résultat que la
+# protection de main exige : la liste des autres peut changer sans y toucher.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scenario:
+    name: ${{ matrix.scenario }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        scenario: [sandbox, python, dotnet, root, libs, infra, template, migration, 'invalid,invalid2,invalid3']
+        include:
+          # Le système des postes : les hooks y passent par d'autres chemins et un autre bash.
+          - { os: windows-latest, scenario: sandbox }
+          - { os: windows-latest, scenario: infra }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # Copier a besoin de l'historique et des tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Installer Copier et Pester
+        shell: pwsh
+        run: |
+          pipx install copier==9.19.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Install-Module Pester -RequiredVersion 6.3.0 -Force -SkipPublisherCheck -Scope CurrentUser
+      - name: Lancer le scénario
+        shell: pwsh
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          ./tools/test.ps1 -Scenario ($env:SCENARIO -split ',')
+          exit $LASTEXITCODE
