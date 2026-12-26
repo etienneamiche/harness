@@ -8,7 +8,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 - **Skill `/evolve`** (#167), à la racine `services` : pour un besoin que l'écosystème ne couvre pas. Il compare au catalogue, fait rédiger un ADR par `architect`, attend la décision, puis ouvre une issue par dépôt à modifier. **À la mise à jour** : rien à faire.
 
 ### Modifié
-- **`architect` lit le catalogue** de `services` (#167) avant de proposer une archi ou une infra, et dit quand il manque.
+- **`architect` lit le catalogue** de `services` (#167) avant de proposer une archi ou une infra, et dit quand il manque. **À la mise à jour** : dans une app clonée sous `services`, Claude Code peut demander une fois l'accès à `../docs/catalog/`.
 
 ## [0.8.1] - 2026-12-25
 
