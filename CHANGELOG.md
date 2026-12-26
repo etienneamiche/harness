@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ## [Non publié]
 
 ### Ajouté
+- **Skill `/integrate`** (#169), à la racine `services` : analyse un site développé à côté, en lecture seule, et rend un rapport puis un plan d'issues, sans réécrire le code métier. **À la mise à jour** : rien à faire.
 - **Skill `/start-project`** (#168), à la racine `services` : démarre un projet depuis une idée ou une description. Spécification, archi, roadmap et infra se valident dans `drafts/<app>/`, puis `new-project.ps1` crée le dépôt et ouvre une issue par feature. **À la mise à jour** : rien à faire.
 - **Skill `/evolve`** (#167), à la racine `services` : pour un besoin que l'écosystème ne couvre pas. Il compare au catalogue, fait rédiger un ADR par `architect`, attend la décision, puis ouvre une issue par dépôt à modifier. **À la mise à jour** : rien à faire.
 
