@@ -74,7 +74,7 @@ Montrer le plan entier (titres, corps, dépôts), et **attendre l'accord**. L'ut
 ## 5. Publier
 
 Après l'accord :
-1. **Le dépôt.** Le site a besoin d'un dépôt GitHub : s'il n'en a pas, l'utilisateur le crée (`gh repo create`, réservé à sa main), privé par défaut. Son entrée dans `repos.yaml` (`kind: app`, archi équivalente, ports libres) passe par le circuit de `services` : issue, `/ship`, `/audit-pr`. `scripts/github-setup.ps1` pose ensuite les labels.
+1. **Le dépôt.** Le site a besoin d'un dépôt GitHub : s'il n'en a pas, l'utilisateur le crée (`gh repo create`, réservé à sa main), privé par défaut. Son entrée dans `repos.yaml` (`kind: app`, archi équivalente, ports du premier bloc de dix libre : front +0, back +1, base +2, que `scripts/harness-doctor.ps1` contrôle) passe par le circuit de `services` : issue, `/ship`, `/audit-pr`. `scripts/github-setup.ps1` pose ensuite les labels, dont `integration`, avant les issues.
 2. **Le rapport** va dans `docs/INTEGRATION.md` du site, avec la première PR. Dans un dépôt public, en retirer d'abord les failles encore ouvertes et tout détail du homelab.
 3. **Les issues**, par `git-ops`, dans l'ordre du plan :
 
