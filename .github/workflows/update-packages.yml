@@ -154,9 +154,11 @@ jobs:
             --jq '.[] | "\(.number) \(.head.ref) \(.head.sha) \(.head.repo.full_name)"')
           while read -r number branch commit origin; do
             [[ "$branch" == renovate/* && "$origin" == "$GH_REPO" ]] || continue
-            # Une PR inchangée depuis la semaine dernière garde son résultat.
-            runs=$(gh run list --workflow checks.yml --commit "$commit" --json databaseId --jq length)
-            if [[ "$runs" -gt 0 ]]; then
+            # Une PR inchangée depuis la semaine dernière garde son résultat. GitHub crée aussi, pour une PR ouverte par ce
+            # jeton, un passage qu'il ne lance pas (action_required) : il ne compte pas, ni un passage annulé. Un passage en
+            # cours, sans conclusion, compte : ses contrôles vont venir.
+            runs=$(gh run list --workflow checks.yml --commit "$commit" --json conclusion --jq '.[] | "run:\(.conclusion)"')
+            if [[ -n "$runs" ]] && grep -qvxE 'run:(action_required|cancelled)' <<< "$runs"; then
               echo "PR $number ($branch) : déjà contrôlée" | tee -a "$GITHUB_STEP_SUMMARY"
               continue
             fi

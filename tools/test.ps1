@@ -447,8 +447,8 @@ function Test-CheckReport([string] $Dir) {
 }
 
 # L'étape « dispatch » de update-packages.yml, jouée par bash avec un gh simulé : les branches de Renovate
-# (FAKE_BRANCHES), celles qui ont une PR, ouverte ou non (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les commits déjà contrôlés
-# (FAKE_RUNS).
+# (FAKE_BRANCHES), celles qui ont une PR, ouverte ou non (FAKE_KNOWN), les PR ouvertes (FAKE_PRS) et les passages de
+# checks.yml, commit et conclusion (FAKE_RUNS).
 function Test-PackageDispatch([string] $Dir) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
     $script = Join-Path $Dir 'dispatch.sh'
@@ -469,7 +469,7 @@ gh() {
       fi ;;
     "run list")
       value="${all#* --commit }"; value="${value%% *}"
-      if [[ " $FAKE_RUNS " == *" $value "* ]]; then echo 1; else echo 0; fi ;;
+      for run in $FAKE_RUNS; do if [[ "$run" == "$value":* ]]; then echo "run:${run#*:}"; fi; done ;;
   esac
   return 0
 }
@@ -480,7 +480,10 @@ gh() {
     $names = 'renovate/non-major renovate/react-20.x'
     $cases = @(
         @{ Name = 'deux PR nouvelles'; Branches = $names; Known = $names; Prs = $both; Launch = 'renovate/non-major', 'renovate/react-20.x' }
-        @{ Name = 'PR déjà contrôlée'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa'; Launch = , 'renovate/react-20.x' }
+        @{ Name = 'PR déjà contrôlée'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa:success'; Launch = , 'renovate/react-20.x' }
+        @{ Name = 'contrôle en cours'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa: bbb:failure'; Launch = @() }
+        @{ Name = 'passage en attente d''approbation'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa:action_required bbb:cancelled'; Launch = 'renovate/non-major', 'renovate/react-20.x' }
+        @{ Name = 'passage en attente, puis contrôle fait'; Branches = $names; Known = $names; Prs = $both; Runs = 'aaa:action_required aaa:success'; Launch = , 'renovate/react-20.x' }
         @{ Name = 'aucune mise à jour'; Branches = ''; Known = ''; Prs = @(); Launch = @() }
         @{ Name = 'PR d''une autre branche ou d''un fork'; Branches = ''; Known = ''; Launch = @()
             Prs = (& $pr 6 'feature/1-x' 'ccc'), (& $pr 7 'renovate/non-major' 'ddd' 'autre/app') }

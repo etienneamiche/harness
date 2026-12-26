@@ -4,7 +4,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+## [0.9.1] - 2026-12-26
+
+Ce que les premiers essais réels de la 0.9.0 ont montré. **À la mise à jour** : rien à faire, sauf un `.claude/settings.local.json` déjà suivi (ci-dessous).
+
+### Modifié
+- **`/evolve` sans nouvel ADR** (#187) quand la décision est déjà écrite et que sa condition est remplie : il passe à l'issue. **À la mise à jour** : rien à faire.
+
 ### Corrigé
+- **PR de Renovate jamais contrôlées** (#185) : depuis la 0.9.0, GitHub crée pour elles un passage en attente d'approbation, que `packages.yml` prenait pour un contrôle fait. Il lance de nouveau leurs contrôles, et la PR des correctifs se fusionne seule. **À la mise à jour** : rien à faire.
 - **Autotests à la racine `services`** (#182) : `doctor.ps1 -Deep` y prenait le `scripts/launch.ps1` de `services` pour celui du harness, et 18 tests échouaient. **À la mise à jour** : rien à faire.
 - **Réglages locaux de Claude Code** (#182) : `.claude/settings.local.json` entre dans le bloc du `.gitignore` géré par le harness. **À la mise à jour** : s'il est déjà suivi dans un dépôt, le retirer de Git.
 
