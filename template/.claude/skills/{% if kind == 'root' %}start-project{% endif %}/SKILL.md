@@ -33,7 +33,7 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
 5. **L'état des dépôts.** `architect` a les outils d'écriture, et doit seulement répondre. Noter l'état de la racine **et de chaque clone**, que Git ne montre pas depuis la racine, par l'outil PowerShell, et le comparer après chaque appel :
 
    ```
-   '.', (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { $_ } | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
+   @('.') + (Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_ '.git') }).Name | ForEach-Object { "== $_"; git --no-optional-locks -C $_ status --porcelain --untracked-files=all }
    ```
 
    `drafts/`, ignoré par Git, se contrôle à la lecture : la session seule y écrit.
