@@ -21,6 +21,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
 function Get-HarnessFiles {
     $paths = @('CLAUDE.md', '.claude/settings.json')
+    $config = Get-Content (Join-Path $root '.harness' 'harness.json') -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($folder in $config.folderModules.Keys) { $paths += "$folder/CLAUDE.md" }
     foreach ($dir in '.harness', '.claude/agents', '.claude/skills') {
         $full = Join-Path $root $dir
         if (Test-Path $full) {

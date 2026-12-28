@@ -27,7 +27,7 @@ Le skill ne répare rien sans accord. La plupart des fichiers en cause (`.harnes
 
 Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et son groupe. Le détail du doctor ne suffit pas toujours à trouver la cause : faire alors le contrôle ciblé indiqué. Commencer par les fichiers du harness, car une modification de ces fichiers explique souvent les autres écarts.
 
-**Fichiers du harness** (`manifest.json` comparé aux fichiers de `.harness/`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` et `CLAUDE.md`)
+**Fichiers du harness** (`manifest.json` comparé aux fichiers de `.harness/`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json`, `CLAUDE.md`, et ceux de `frontend/` et `backend/`)
 - Repère : le dernier commit qui a écrit le manifeste, `git log -1 --format='%h %s' -- .harness/manifest.json`. Le manifeste est écrit à l'installation et à chaque mise à jour du harness.
 - **FAIL, modifiés** : pour chaque fichier, `git status --short -- '<fichier>'` (modification non commitée ?), `git log --oneline -3 -- '<fichier>'` (quel commit, et après le repère ?), puis le diff : `git diff -- '<fichier>'` s'il n'est pas commité, sinon `git diff <repère> -- '<fichier>'`. Résumer ce qui a changé.
   - **Effet** : le garde-fou n'est plus celui de la version installée. Une règle de hook affaiblie laisse passer ce qu'elle devait bloquer. Et la prochaine mise à jour du harness entrera en conflit.
@@ -51,9 +51,11 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
 
 **`claudeMdExcludes`** (FAIL) : les instructions du dépôt racine `services` s'ajoutent à celles du projet et peuvent les contredire. Même cause et même correction que les hooks.
 
-**Imports** (FAIL)
+**Imports** (FAIL, ou WARN pour un double chargement)
 - **Fichier absent** : une ligne `@…` d'`AGENTS.md`, ou d'un fichier qu'il importe, ne mène à rien, et les agents travaillent sans ces conventions, sans autre signal. Souvent un ancien chemin : la migration de la mise à jour n'a pas tourné (`copier update` sans `--trust`), ou la ligne a été écrite à la main. Comparer à `.harness/conventions/core.md`. `AGENTS.md` est au projet : proposer la correction, sur une branche. Dans `.harness/`, c'est un fichier du harness modifié ou absent.
 - **Conventions non importées** : la ligne `@.harness/conventions/core.md` a été ôtée d'`AGENTS.md`. La remettre.
+- **Conventions d'un module jamais chargées** : dans une app, un jeu ou un bac à sable, celles de `react` et de `dotnet` se chargent par `frontend/AGENTS.md` et `backend/AGENTS.md`. Souvent, le projet avait déjà ce fichier avant la mise à jour, qui ne l'écrase pas : y ajouter la ligne `@../.harness/modules/<module>/conventions.md`.
+- **Chargé deux fois** (WARN) : le même fichier est importé par l'`AGENTS.md` de la racine et par celui du dossier. Ôter la ligne de la racine.
 
 **spécificités** (WARN) : la section « Spécificités de ce projet » d'`AGENTS.md` est vide ou contient encore le texte livré. Les agents ne connaissent alors que les conventions communes. `AGENTS.md` est au projet : proposer quelques puces (domaine, contraintes, pièges connus), sur une branche.
 

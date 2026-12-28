@@ -12,6 +12,8 @@ BeforeDiscovery {
     $HasReact = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'react')
     $HasDotnet = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'dotnet')
     $HasInfra = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'infra')
+    # Modules dont les conventions se chargent par leur dossier (frontend/, backend/), et non par core.md.
+    $FolderModules = @($cfg.folderModules.PSObject.Properties | Where-Object Name | ForEach-Object { @{ folder = $_.Name; module = $_.Value } })
     # La racine services a son propre script du même nom, qui n'est pas celui du harness.
     $HasLaunch = -not $IsRoot -and (Test-Path (Join-Path $PSScriptRoot '..' '..' 'scripts' 'launch.ps1'))
     $Tools = @(Get-ChildItem (Join-Path $PSScriptRoot '..' 'tools') -File -Filter '*.ps1' | ForEach-Object { @{ name = $_.Name; path = $_.FullName } })
@@ -855,6 +857,10 @@ Describe 'config-protection' {
         @{ path = '.claude/agents/dev.md' }, @{ path = '.github/workflows/ci.yml' }, @{ path = '.gitignore' }, @{ path = 'CLAUDE.md' },
         @{ path = 'backend/Directory.Build.props' }, @{ path = 'dotnet/Directory.Build.props' }, @{ path = 'frontend/tsconfig.app.json' }, @{ path = 'backend/pyrightconfig.json' }, @{ path = 'backend/ruff.toml' }
     ) { (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'deny' }
+    It 'protège <folder>/CLAUDE.md, pas <folder>/AGENTS.md' -AllowNullOrEmptyForEach -ForEach $FolderModules {
+        (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $folder 'CLAUDE.md'); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $folder 'AGENTS.md'); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'allow'
+    }
     It 'laisse modifier le code et AGENTS.md (<path>)' -ForEach @(@{ path = 'src/app.ts' }, @{ path = 'AGENTS.md' }, @{ path = 'docs/adr/0001.md' }) {
         (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'allow'
     }
@@ -1192,7 +1198,7 @@ Describe 'règles d''information' {
         $r.Decision | Should -Be 'context'
         $r.Reason | Should -Match 'docs/'
     }
-    It 'doc-sprawl ignore docs/ et README' -ForEach @(@{ path = 'docs/guide.md' }, @{ path = 'README.md' }) {
+    It 'doc-sprawl ignore docs/, README et l''AGENTS.md d''un dossier (<path>)' -ForEach @(@{ path = 'docs/guide.md' }, @{ path = 'README.md' }, @{ path = 'frontend/AGENTS.md' }) {
         (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Write' @{ file_path = (Join-Path $script:Root $path); content = 'x' })).Decision | Should -Be 'allow'
     }
     It 'doc-sprawl ignore à la racine les fichiers de project-ideas (<path>)' -Skip:(-not $IsRoot) -ForEach @(@{ path = 'project-ideas/IDEAS.md' }, @{ path = 'project-ideas/ideas/0007-carnet.md' }) {
@@ -1461,10 +1467,11 @@ Describe 'règles d''information' {
             }
             finally { Remove-Item $copy -Recurse -Force }
         }
-        It 'launch.ps1 refuse quand aucun dossier ne correspond' -Skip:(-not $HasLaunch) {
+        It 'launch.ps1 refuse quand aucun dossier ne correspond, ou qu''il n''a que les instructions d''agents' -Skip:(-not $HasLaunch) {
             $copy = New-RootsCopy
             try {
-                New-Item -ItemType Directory -Force (Join-Path $copy 'scripts') | Out-Null
+                New-Item -ItemType Directory -Force (Join-Path $copy 'scripts'), (Join-Path $copy 'node') | Out-Null
+                foreach ($name in 'AGENTS.md', 'CLAUDE.md') { Set-Content (Join-Path $copy 'node' $name) 'x' }
                 Copy-Item (Join-Path $script:Root 'scripts' 'launch.ps1') (Join-Path $copy 'scripts')
                 $out = pwsh -NoProfile -File (Join-Path $copy 'scripts' 'launch.ps1') -DryRun 2>&1 | Out-String
                 $LASTEXITCODE | Should -Be 1
@@ -2002,6 +2009,35 @@ Describe 'doctor : imports d''AGENTS.md' {
     }
 }
 
+Describe 'doctor : conventions chargées par <folder>/' -AllowNullOrEmptyForEach -ForEach @($FolderModules | Select-Object -First 1) {
+    It '<Label>' -ForEach @(
+        @{ Label = 'fichiers livrés'; Expected = 'OK\s+\d+ fichiers importés' }
+        @{ Label = 'AGENTS.md du projet sans l''import'; NoImport = $true; Expected = 'FAIL\s+conventions MODULE jamais chargées' }
+        @{ Label = 'CLAUDE.md absent'; NoClaude = $true; Expected = 'FAIL\s+conventions MODULE jamais chargées' }
+        @{ Label = 'chemin faux'; Path = '.harness/modules/MODULE/conventions.md'; Expected = 'FAIL\s+import d''un fichier absent : FOLDER/\.harness/modules/MODULE/conventions\.md \(dans FOLDER/AGENTS\.md\)' }
+        @{ Label = 'importées aussi à la racine'; AtRoot = $true; Expected = 'WARN\s+chargé deux fois.*modules/MODULE/conventions\.md' }
+        @{ Label = 'importées à la racine seulement'; NoImport = $true; AtRoot = $true; Expected = 'OK\s+\d+ fichiers importés' }
+        @{ Label = 'dossier absent'; NoFolder = $true; Expected = 'OK\s+\d+ fichiers importés' }
+    ) {
+        $copy = Join-Path $TestDrive "folder-$([guid]::NewGuid())"
+        New-Item -ItemType Directory $copy | Out-Null
+        foreach ($item in '.harness', '.claude', 'CLAUDE.md', '.copier-answers.harness.yml') { Copy-Item (Join-Path $script:Root $item) $copy -Recurse }
+        $conventions = ".harness/modules/$module/conventions.md"
+        Set-Content (Join-Path $copy 'AGENTS.md') "# Projet`n`n@.harness/conventions/core.md$(if ($AtRoot) { "`n@$conventions" })"
+        if (-not $NoFolder) {
+            New-Item -ItemType Directory (Join-Path $copy $folder) | Out-Null
+            if (-not $NoClaude) { Set-Content (Join-Path $copy $folder 'CLAUDE.md') '@AGENTS.md' }
+            $import = $Path ? $Path.Replace('MODULE', $module) : "../$conventions"
+            Set-Content (Join-Path $copy $folder 'AGENTS.md') "# Dossier`n$(if (-not $NoImport) { "`n@$import" })"
+        }
+        $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
+            pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
+        }
+        $pattern = $Expected.Replace('MODULE', $module).Replace('FOLDER', $folder)
+        $out -replace '\s+' | Should -Match ("imports$pattern" -replace '\\s\+|\s')
+    }
+}
+
 Describe 'doctor : spécificités d''AGENTS.md' {
     It '<Label>' -ForEach @(
         @{ Label = 'texte livré'; Text = "## Spécificités de ce projet`n`n*À compléter : ce qui distingue ce projet des conventions communes (domaine, contraintes, pièges connus).*`n`n## Conventions communes"; Expected = 'spécificités\s+WARN' }
@@ -2183,8 +2219,9 @@ Describe 'outils du harness : aide lisible par Get-Help' {
 }
 
 Describe 'modules installés' {
-    It 'les conventions du module <name> sont importées par core.md' -AllowNullOrEmptyForEach -ForEach @(Get-ChildItem (Join-Path $PSScriptRoot '..' 'modules') -Directory -ErrorAction SilentlyContinue | ForEach-Object { @{ name = $_.Name } }) {
-        Get-Content (Join-Path $PSScriptRoot '..' 'conventions' 'core.md') -Raw | Should -Match ([regex]::Escape("@../modules/$name/conventions.md"))
+    It 'les conventions du module <name> sont importées par core.md, sauf si son dossier les charge' -AllowNullOrEmptyForEach -ForEach @(Get-ChildItem (Join-Path $PSScriptRoot '..' 'modules') -Directory -ErrorAction SilentlyContinue | ForEach-Object { @{ name = $_.Name } }) {
+        $byFolder = $name -in @((Get-Content (Join-Path $PSScriptRoot '..' 'harness.json') -Raw | ConvertFrom-Json -AsHashtable).folderModules.Values)
+        (Get-Content (Join-Path $PSScriptRoot '..' 'conventions' 'core.md') -Raw).Contains("@../modules/$name/conventions.md") | Should -Be (-not $byFolder)
     }
 }
 

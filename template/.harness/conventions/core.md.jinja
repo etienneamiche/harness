@@ -25,6 +25,9 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 
 - **codegraph d'abord.** Si `.codegraph/` existe, `codegraph_explore` répond en un appel là où plusieurs recherches seraient nécessaires. `Grep` et `Read` ensuite, pour compléter.
 - Pour une exploration large, déléguer à `explorer` et ne garder que sa conclusion.
+{%- if folder_modules %}
+- **Conventions de stack** : elles se chargent en lisant ou en créant un fichier de {% for folder in folder_modules %}`{{ folder }}/`{{ ' ou de ' if not loop.last }}{% endfor %}. Pour concevoir, ou relire un diff sans ouvrir de fichier, lire d'abord l'`AGENTS.md` du dossier concerné et les conventions qu'il importe.
+{%- endif %}
 
 ## Git
 
@@ -57,6 +60,6 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 - Un fichier venu d'un template, modifié dans le projet, peut profiter à tous les projets : le proposer à l'utilisateur via `/upstream`.
 
 @conventions.md
-{%- for module in modules %}
+{%- for module in modules if module not in folder_modules.values() %}
 @../modules/{{ module }}/conventions.md
 {%- endfor %}
