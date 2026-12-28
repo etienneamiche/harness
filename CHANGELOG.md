@@ -7,6 +7,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 ### Ajouté
 - **Spécificités d'`AGENTS.md`** (#190) : le doctor donne un avertissement quand la section « Spécificités de ce projet » est vide ou contient encore le texte livré, et `/start-project` la rédige dans `drafts/<app>/AGENTS.md`, validée avec les autres documents. **À la mise à jour** : un `AGENTS.md` jamais rempli donne cet avertissement, sans faire échouer le doctor ; remplir la section.
 
+### Modifié
+- **Renovate fusionne aussi seul les mineures npm et NuGet** (#189) quand leurs contrôles sont verts, y compris dans les templates. Une mineure d'un paquet en `0.x` hors dépendances de dev, une mineure d'image, de Node ou du SDK .NET et une version majeure attendent toujours une revue ; dans un template, où Renovate ne reconnaît pas les dépendances de dev, leurs mineures en `0.x` aussi. Un saut de majeure NuGet que Renovate présente comme une petite mise à jour attend désormais une revue, correctifs compris. **À la mise à jour** : rien à faire ; les PR de Renovate déjà ouvertes sont refaites au passage suivant.
+
 ## [0.9.1] - 2026-12-26
 
 Ce que les premiers essais réels de la 0.9.0 ont montré. **À la mise à jour** : rien à faire, sauf un `.claude/settings.local.json` déjà suivi (ci-dessous).

@@ -527,7 +527,7 @@ gh() {
 '@
     [IO.File]::WriteAllText($script, $fakeGh.Replace("`r`n", "`n") + "`n" + (Get-WorkflowStepScript 'merge' 'update-packages.yml'))
     $bot = 'github-actions[bot]'
-    $pr = "4 aaa $bot chore(deps): update patch and dev dependencies"
+    $pr = "4 aaa $bot chore(deps): update patch, minor and dev dependencies"
     $cases = @(
         @{ Name = 'contrôles verts'; Pr = $pr; Authors = $bot; States = 'success true'; Merged = $true }
         @{ Name = 'contrôles en cours, puis verts'; Pr = $pr; Authors = $bot; States = 'pending false,pending false,success true'; Merged = $true }
@@ -546,7 +546,7 @@ gh() {
             GH_REPO = 'o/app'; GH_LOG = $log.Replace('\', '/'); TRIES = '4'; PAUSE = '0'; FAKE_PR = $c.Pr; FAKE_AUTHORS = $c.Authors; FAKE_STATES = $c.States
         }
         $calls = (Get-Content $log) -join "`n"
-        $merge = 'gh pr merge 4 --squash --delete-branch --match-head-commit aaa --subject chore(deps): update patch and dev dependencies (#4)'
+        $merge = 'gh pr merge 4 --squash --delete-branch --match-head-commit aaa --subject chore(deps): update patch, minor and dev dependencies (#4)'
         $ok = $r.Code -eq 0 -and ($c.Merged ? ($calls.Contains($merge) -and $calls.IndexOf('context=auditor') -in 0..$calls.IndexOf($merge)) :
             (-not $calls.Contains('pr merge') -and -not $calls.Contains('context=auditor') -and $r.Out.Contains($c.Text)))
         if ($ok) { Write-Host "fusion des petites mises à jour, $($c.Name) : OK" }
@@ -556,7 +556,7 @@ gh() {
 }
 
 # La configuration commune de Renovate, dans update-packages.yml : du JSON valide, les règles promises (délai, sauf
-# pour libs ; versions majeures hors du groupe ; seuls les correctifs et les
+# pour libs ; versions majeures hors du groupe ; seuls les correctifs, les mineures npm et NuGet hors 0.x et les
 # dépendances de dev dans le groupe fusionné sans revue), et des expressions qui lisent
 # les fichiers de paquets d'un template Copier sans prendre le nom du projet, un script ou une plage pour un paquet.
 function Test-RenovateConfig {
@@ -581,13 +581,24 @@ function Test-RenovateConfig {
     $rule = { param($Match) $config.packageRules | Where-Object $Match }
     $libs = & $rule { '@marblestudio/**' -in $_.matchPackageNames -and 'MarbleStudio.**' -in $_.matchPackageNames }
     $group = & $rule { $_.groupName }
+    $minor = @($group | Where-Object { $_.groupSlug -eq 'automerge' -and 'minor' -in $_.matchUpdateTypes -and "$($_.matchDepTypes)" -ne 'devDependencies' })
+    # « !/…/ » : Renovate garde les versions que l'expression ne reconnaît pas.
+    $current = "$($minor.matchCurrentVersion)"
+    $unstable = $current -replace '^!/|/$'
+    $minorOk = $minor.Count -eq 1 -and (($minor.matchDatasources | Sort-Object) -join ' ') -eq 'npm nuget' -and $current -match '^!/.+/$' -and
+        -not @('1.2.0', '^1.2.0', '~7.0.2', '10.0.0' | Where-Object { $_ -match $unstable }) -and
+        -not @('0.1.1', '^0.2.0', '~0.5.0' | Where-Object { $_ -notmatch $unstable })
+    # Le saut de majeure NuGet présenté comme une mineure : la dernière règle l'emporte, donc après toutes les « automerge ».
+    $jump = $group[-1]
+    $jumpOk = "$($jump.matchDatasources) | $($jump.matchUpdateTypes) | $($jump.matchJsonata)" -ceq
+        'nuget | minor patch | $split(currentValue, ".")[0] != $split(newValue, ".")[0]' -and
+        $jump.groupSlug -eq 'non-major' -and $jump.groupName -ceq $group[0].groupName
     # Sans lui, une version NuGet compte comme un minimum : aucune mise à jour n'est jamais proposée dans un template.
     $versioning = @($config.customManagers | Where-Object { $_.datasourceTemplate -eq 'nuget' -and $_.versioningTemplate -ne 'semver-coerced' }).Count -eq 0
     $policy = $versioning -and -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
         $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
-        # Le job « merge » se fie au nom de la branche : aucune version majeure, ni mineure hors dev, ne doit y entrer.
-        'major' -notin $group.matchUpdateTypes -and
-        -not @($group | Where-Object { $_.groupSlug -eq 'automerge' -and 'minor' -in $_.matchUpdateTypes -and "$($_.matchDepTypes)" -ne 'devDependencies' }) -and
+        # Le job « merge » se fie au nom de la branche : aucune version majeure, ni mineure en 0.x ou d'image hors dev, ne doit y entrer.
+        'major' -notin $group.matchUpdateTypes -and $minorOk -and $jumpOk -and
         $group[0].groupSlug -eq 'non-major' -and 'github-actions' -notin $config.enabledManagers -and
         -not @('Dockerfile', 'Dockerfile.jinja', '{% if postgres %}Dockerfile.migrations{% endif %}' | Where-Object { "template/$_" -notmatch $config.dockerfile.managerFilePatterns[0].Trim('/') })
     $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')
