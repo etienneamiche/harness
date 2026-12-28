@@ -2,7 +2,9 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [0.10.0] - 2026-12-28
+
+Les mineures npm et NuGet se fusionnent seules quand leurs contrôles sont verts, et chaque projet est invité à remplir les spécificités de son `AGENTS.md`. **À la mise à jour** : remplir cette section si le doctor la signale.
 
 ### Ajouté
 - **Spécificités d'`AGENTS.md`** (#190) : le doctor donne un avertissement quand la section « Spécificités de ce projet » est vide ou contient encore le texte livré, et `/start-project` la rédige dans `drafts/<app>/AGENTS.md`, validée avec les autres documents. **À la mise à jour** : un `AGENTS.md` jamais rempli donne cet avertissement, sans faire échouer le doctor ; remplir la section.
