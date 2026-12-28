@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [Non publié]
 
+### Ajouté
+- **Spécificités d'`AGENTS.md`** (#190) : le doctor donne un avertissement quand la section « Spécificités de ce projet » est vide ou contient encore le texte livré, et `/start-project` la rédige dans `drafts/<app>/AGENTS.md`, validée avec les autres documents. **À la mise à jour** : un `AGENTS.md` jamais rempli donne cet avertissement, sans faire échouer le doctor ; remplir la section.
+
 ## [0.9.1] - 2026-12-26
 
 Ce que les premiers essais réels de la 0.9.0 ont montré. **À la mise à jour** : rien à faire, sauf un `.claude/settings.local.json` déjà suivi (ci-dessous).
