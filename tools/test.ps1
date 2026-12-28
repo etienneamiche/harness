@@ -588,12 +588,17 @@ function Test-RenovateConfig {
     $minorOk = $minor.Count -eq 1 -and (($minor.matchDatasources | Sort-Object) -join ' ') -eq 'npm nuget' -and $current -match '^!/.+/$' -and
         -not @('1.2.0', '^1.2.0', '~7.0.2', '10.0.0' | Where-Object { $_ -match $unstable }) -and
         -not @('0.1.1', '^0.2.0', '~0.5.0' | Where-Object { $_ -notmatch $unstable })
+    # Le saut de majeure NuGet présenté comme une mineure : la dernière règle l'emporte, donc après toutes les « automerge ».
+    $jump = $group[-1]
+    $jumpOk = "$($jump.matchDatasources) | $($jump.matchUpdateTypes) | $($jump.matchJsonata)" -ceq
+        'nuget | minor patch | $split(currentValue, ".")[0] != $split(newValue, ".")[0]' -and
+        $jump.groupSlug -eq 'non-major' -and $jump.groupName -ceq $group[0].groupName
     # Sans lui, une version NuGet compte comme un minimum : aucune mise à jour n'est jamais proposée dans un template.
     $versioning = @($config.customManagers | Where-Object { $_.datasourceTemplate -eq 'nuget' -and $_.versioningTemplate -ne 'semver-coerced' }).Count -eq 0
     $policy = $versioning -and -not $config.automerge -and $config.minimumReleaseAge -eq '3 days' -and
         $libs.PSObject.Properties['minimumReleaseAge'] -and $null -eq $libs.minimumReleaseAge -and
         # Le job « merge » se fie au nom de la branche : aucune version majeure, ni mineure en 0.x ou d'image hors dev, ne doit y entrer.
-        'major' -notin $group.matchUpdateTypes -and $minorOk -and
+        'major' -notin $group.matchUpdateTypes -and $minorOk -and $jumpOk -and
         $group[0].groupSlug -eq 'non-major' -and 'github-actions' -notin $config.enabledManagers -and
         -not @('Dockerfile', 'Dockerfile.jinja', '{% if postgres %}Dockerfile.migrations{% endif %}' | Where-Object { "template/$_" -notmatch $config.dockerfile.managerFilePatterns[0].Trim('/') })
     $ok = $policy -and (($found | Sort-Object) -join ' ') -ceq (($expected | Sort-Object) -join ' ')

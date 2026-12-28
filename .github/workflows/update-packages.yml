@@ -47,6 +47,9 @@ jobs:
           #   nom de sa branche ; automerge reste faux, car Renovate n'attendrait pas la fin des contrôles.
           # - Une mineure en 0.x peut rompre la compatibilité : hors dépendances de dev, elle attend une revue. La règle vise
           #   les sources, et non les gestionnaires, pour couvrir aussi les templates (custom.regex).
+          # - Quand toute la majeure installée d'un paquet NuGet est dépréciée, Renovate part de la suivante et présente le saut
+          #   comme une mineure ou un correctif : la dernière règle des groupes compare la majeure du fichier à celle proposée, et
+          #   renvoie le saut en revue.
           # - github-actions manque exprès : ce jeton n'a pas le droit de modifier un workflow.
           # - @types/node suit la version de Node du dépôt, pas la dernière parue.
           RENOVATE_CONFIG: |
@@ -84,6 +87,13 @@ jobs:
                   "matchCurrentVersion": "!/^[~^]?0\\./",
                   "groupName": "patch, minor and dev dependencies",
                   "groupSlug": "automerge"
+                },
+                {
+                  "matchDatasources": ["nuget"],
+                  "matchUpdateTypes": ["minor", "patch"],
+                  "matchJsonata": ["$split(currentValue, \".\")[0] != $split(newValue, \".\")[0]"],
+                  "groupName": "minor and patch updates",
+                  "groupSlug": "non-major"
                 },
                 {
                   "matchPackageNames": ["@marblestudio/**", "MarbleStudio.**"],
