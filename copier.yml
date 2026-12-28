@@ -4,7 +4,8 @@ _subdirectory: template
 _answers_file: .copier-answers.harness.yml
 _templates_suffix: .jinja
 
-# Fichiers du projet : créés une fois, jamais écrasés par une mise à jour.
+# Fichiers du projet : créés une fois, jamais écrasés par une mise à jour. Un motif sans « / » vaut dans tout dossier :
+# frontend/AGENTS.md et backend/AGENTS.md compris.
 _skip_if_exists:
   - AGENTS.md
   - ARCHITECTURE.md
@@ -68,6 +69,14 @@ app_images:
 package_updates:
   type: bool
   default: "{{ kind in ['libs', 'template'] or app_images }}"
+  when: false
+
+# Déduite aussi : les modules dont les conventions se chargent en touchant leur dossier (<dossier>/CLAUDE.md), et non à
+# chaque session par core.md.
+folder_modules:
+  type: yaml
+  default: >-
+    { {% if kind in ['app', 'game', 'sandbox'] %}{% if 'react' in modules %}frontend: react, {% endif %}{% if 'dotnet' in modules %}backend: dotnet{% endif %}{% endif %} }
   when: false
 
 hook_profile:

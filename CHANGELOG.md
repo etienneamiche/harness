@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Modifié
+- **Conventions de stack chargées par dossier** (#195) : dans une app, un jeu ou un bac à sable, celles de `react` et de `dotnet` ne sont plus importées par `core.md`. Claude Code les charge quand il lit ou crée un fichier de `frontend/` ou de `backend/`, par deux fichiers nouveaux : `<dossier>/CLAUDE.md`, au harness, et `<dossier>/AGENTS.md`, au projet, où vont aussi les commandes et pièges du dossier. Les autres types de dépôt et les autres modules ne changent pas. Le doctor échoue si ces conventions ne sont chargées par aucun fichier, et avertit si un fichier est importé à la racine et par le dossier. **À la mise à jour** :
+  - commiter la mise à jour du harness **avant** celle des briques : Copier refuse de mettre à jour `frontend/` ou `backend/` tant que ces nouveaux fichiers n'y sont pas commités, et `update-project.ps1` s'arrête alors après le harness. Commiter, puis le relancer ;
+  - un `frontend/AGENTS.md` ou `backend/AGENTS.md` déjà présent n'est pas écrasé : y ajouter la ligne que le doctor réclame, `@../.harness/modules/<module>/conventions.md` ;
+  - un `CLAUDE.md` déjà présent dans l'un de ces dossiers appartient désormais au harness : déplacer d'abord son contenu dans l'`AGENTS.md` du dossier.
+
 ## [0.10.0] - 2026-12-28
 
 Les mineures npm et NuGet se fusionnent seules quand leurs contrôles sont verts, et chaque projet est invité à remplir les spécificités de son `AGENTS.md`. **À la mise à jour** : remplir cette section si le doctor la signale.

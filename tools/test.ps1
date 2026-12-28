@@ -735,7 +735,7 @@ function Test-Migration([string] $Dir) {
 
     New-Item -ItemType Directory -Force $project | Out-Null
     git -C $project init -q -b main
-    copier copy --quiet --trust --defaults --vcs-ref v0.7.2 --data kind=app --data 'modules=["react"]' --data 'description=Projet à migrer' $source $project 2>&1 | Out-Host
+    copier copy --quiet --trust --defaults --vcs-ref v0.7.2 --data kind=app --data 'modules=["react", "dotnet"]' --data 'description=Projet à migrer' $source $project 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'migration : la v0.7.2 ne se génère pas' -ForegroundColor Red; return 1 }
     $agents = Join-Path $project 'AGENTS.md'
     [IO.File]::AppendAllText($agents, "`n- Règle du projet, à garder.`n")
@@ -744,6 +744,10 @@ function Test-Migration([string] $Dir) {
     $architecture = Join-Path $project 'ARCHITECTURE.md'
     $old = [Text.Encoding]::Latin1.GetBytes("clé : .harness/agents/core.md`r`n")
     [IO.File]::WriteAllBytes($architecture, $old)
+    # Le projet a déjà son backend/AGENTS.md, sans l'import des conventions, et pas de frontend/.
+    $ownAgents = Join-Path $project 'backend' 'AGENTS.md'
+    New-Item -ItemType Directory -Force (Split-Path $ownAgents) | Out-Null
+    [IO.File]::WriteAllText($ownAgents, "# Mon back`n")
     # Un fichier du harness effacé à la main avant la mise à jour : le doctor doit encore le réclamer après.
     $deleted = '.harness/tools/board.ps1'
     Remove-Item -LiteralPath (Join-Path $project $deleted)
@@ -756,12 +760,16 @@ function Test-Migration([string] $Dir) {
         if ($LASTEXITCODE -ne 0) { "copier update : code $LASTEXITCODE" }
         if ([IO.File]::ReadAllText($agents) -cne $before.Replace('.harness/agents/', '.harness/conventions/')) { 'AGENTS.md mal migré' }
         if ([Convert]::ToHexString([IO.File]::ReadAllBytes($architecture)) -ne [Convert]::ToHexString([Text.Encoding]::Latin1.GetBytes("clé : .harness/conventions/core.md`r`n"))) { 'ARCHITECTURE.md mal migré' }
+        if ([IO.File]::ReadAllText($ownAgents) -cne "# Mon back`n") { 'backend/AGENTS.md du projet écrasé' }
+        foreach ($file in 'backend/CLAUDE.md', 'frontend/CLAUDE.md', 'frontend/AGENTS.md') { if (-not (Test-Path (Join-Path $project $file))) { "$file absent" } }
         if (Test-Path (Join-Path $project '.harness' 'agents')) { '.harness/agents est resté' }
         if (git -C $project diff --name-only --diff-filter=U) { 'conflits' }
     )
     $doctor = Join-Path $project '.harness' 'tools' 'doctor.ps1'
     $out = pwsh -NoProfile -File $doctor -Offline | Out-String
     if ($out -notmatch "absents : $([regex]::Escape($deleted)) \(") { $problems += "le doctor doit réclamer $deleted, et lui seul : $out" }
+    if (($out -replace '\s+') -notmatch 'importsFAILconventionsdotnetjamaischargées') { $problems += "le doctor doit réclamer l'import de backend/AGENTS.md : $out" }
+    [IO.File]::AppendAllText($ownAgents, "`n@../.harness/modules/dotnet/conventions.md`n")
     # Remis en place, plus rien ne manque : la mise à jour n'a pas laissé d'entrée d'un fichier retiré du harness.
     Copy-Item -LiteralPath (Join-Path $source 'template' $deleted) -Destination (Join-Path $project $deleted)
     $out = pwsh -NoProfile -File $doctor -Offline | Out-String
@@ -831,6 +839,19 @@ foreach ($name in $Scenario) {
     $linked = (Get-Content (Join-Path $dest '.github' 'pull_request_template.md') -Raw).StartsWith('Closes #')
     if ($linked -eq ($k -ne 'ideas')) { Write-Host 'modèle de PR : OK' }
     else { Write-Host "modèle de PR : « Closes # » $($linked ? 'en trop' : 'manquant') (kind=$k)" -ForegroundColor Red; $failed++ }
+
+    # Les conventions react et dotnet se chargent par frontend/ et backend/ dans une app, un jeu ou le bac à sable, et
+    # par core.md ailleurs : jamais par les deux.
+    $core = Get-Content (Join-Path $dest '.harness' 'conventions' 'core.md') -Raw
+    foreach ($pair in @('frontend', 'react'), @('backend', 'dotnet')) {
+        $folder, $module = $pair
+        $installed = $s.Modules -match "`"$module`""
+        $byFolder = $installed -and $k -in 'app', 'game', 'sandbox'
+        $ok = $core.Contains("@../modules/$module/conventions.md") -eq ($installed -and -not $byFolder)
+        foreach ($file in 'CLAUDE.md', 'AGENTS.md') { $ok = $ok -and (Test-Path (Join-Path $dest $folder $file)) -eq $byFolder }
+        if ($ok) { Write-Host "conventions $module $($byFolder ? "par $folder/" : $installed ? 'par core.md' : 'absentes') : OK" }
+        else { Write-Host "conventions $module mal chargées (kind=$k)" -ForegroundColor Red; $failed++ }
+    }
 
     # scripts/launch.ps1 est posé dans une app, un jeu, le bac à sable ou libs qui a un module
     # lançable (react ou dotnet), et nulle part ailleurs.

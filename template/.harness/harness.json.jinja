@@ -2,6 +2,7 @@
 {
   "kind": "{{ kind }}",
   "profile": "{{ hook_profile }}",
+  "folderModules": {{ folder_modules | tojson }},
 
   "allowedAgents": {
     "dev": "opus",
@@ -76,7 +77,8 @@
     "(^|/)\\.gitleaks\\.toml$",
     "^\\.gitignore$",
     "^\\.gitattributes$",
-    "^CLAUDE\\.md$",
+    "^CLAUDE\\.md$",{% for folder in folder_modules %}
+    "^{{ folder }}/CLAUDE\\.md$",{% endfor %}
     "^\\.harness/",
     "(^|/)\\.claude/settings(\\.local)?\\.json$",
     "^\\.claude/(agents/|skills/)",
@@ -138,6 +140,7 @@
   "docAllow": [
     "^(README|AGENTS|CLAUDE|ARCHITECTURE|ROADMAP|CHANGELOG|STARTUP|CONTRIBUTING|IDEAS)\\.md$",
     "(^|/)README\\.md$",
+    "^(frontend|backend)/AGENTS\\.md$",
     "^docs/",
     "^ideas/",
     "^_template\\.md$",
