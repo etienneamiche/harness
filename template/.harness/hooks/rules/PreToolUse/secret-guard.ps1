@@ -38,15 +38,24 @@ using namespace System.Management.Automation.Language
                     $errors = $null
                     $ast = [Parser]::ParseInput($cmd, [ref] $null, [ref] $errors)
                     $nodes = @(if (-not $errors) { $ast.FindAll({ $true }, $true) })
-                    foreach ($node in $nodes) {
+                    # Une commande connue peut être redéfinie par une fonction ou un alias : aucune propriété n'est alors effacée.
+                    $redefined = $cmd -match '\b(function|alias):' -or @($nodes | Where-Object {
+                            $_ -is [FunctionDefinitionAst] -or ($_ -is [CommandAst] -and $_.GetCommandName() -match '(^|\\)((set|new|import)-alias|sal|nal|ipal)$')
+                        }).Count
+                    foreach ($node in $(if (-not $redefined) { $nodes })) {
                         if ($node -isnot [MemberExpressionAst] -or $node.Member -isnot [StringConstantExpressionAst] -or $node.Member.StringConstantType -ne 'BareWord') { continue }
                         # Le texte d'un bloc peut partir vers un autre programme (ssh hote "$({ … })"), où ce n'est plus une propriété :
-                        # seuls les blocs des commandes connues comptent, et aucun corps de fonction.
+                        # seuls comptent les blocs qu'une commande connue exécute, pas ceux qu'elle reçoit comme donnée
+                        # (-InputObject { … }, % Insert 0 { … }), ni un bloc posé dans un autre bloc.
                         $known = $true; $inBlock = $false
                         for ($up = $node.Parent; $up -and $known; $up = $up.Parent) {
-                            if ($up -is [FunctionDefinitionAst]) { $known = $false }
-                            elseif ($up -is [ScriptBlockExpressionAst]) { $inBlock = $true }
-                            elseif ($inBlock -and $up -is [CommandAst]) { $inBlock = $false; $known = $up.GetCommandName() -in 'ForEach-Object', '%', 'Where-Object', '?', 'Sort-Object', 'Group-Object', 'Select-Object' }
+                            if ($up -is [ScriptBlockExpressionAst]) { $known = -not $inBlock; $inBlock = $true }
+                            elseif ($inBlock -and $up -is [CommandAst]) {
+                                $inBlock = $false; $name = $up.GetCommandName()
+                                $known = $name -in 'ForEach-Object', '%', 'Where-Object', '?', 'Sort-Object', 'Group-Object', 'Select-Object' -and -not @($up.CommandElements | Select-Object -Skip 1 | Where-Object {
+                                        if ($_ -is [CommandParameterAst]) { $_.ParameterName -match '^(i|ar)' } else { $name -in 'ForEach-Object', '%' -and $_ -isnot [ScriptBlockExpressionAst] }
+                                    }).Count
+                            }
                         }
                         if ($known -and -not $inBlock) { & $hide $node.Member.Extent.StartOffset $node.Member.Extent.Text.Length }
                     }
