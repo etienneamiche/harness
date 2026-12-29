@@ -78,6 +78,7 @@ scripts/       launch.ps1, et db.ps1 si l'app a une base
 - **API** : les erreurs suivent **Problem Details** (RFC 9457), avec un `type`, un `title`, un `status` et, pour la validation, le détail par champ.
 - **Validation à la frontière** : chaque entrée externe est validée à son arrivée. Le code interne fait confiance aux données déjà validées.
 - **Pas d'exception pour un cas prévu** (introuvable, refusé, invalide) : un résultat explicite.
+- **Une donnée absente, partielle ou en erreur s'affiche comme inconnue**, jamais comme saine, vide ou à zéro, et un test le vérifie.
 - **Front** : une *error boundary* par zone d'écran, des messages compréhensibles par l'utilisateur, jamais une trace technique.
 - Les erreurs inattendues remontent au service `feedback` quand il existe.
 

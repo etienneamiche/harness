@@ -26,7 +26,7 @@ Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigenc
 3. **Lire autour du diff** : appelants, tests existants, contrats touchés (codegraph d'abord si `.codegraph/` existe). Un changement juste localement peut casser un appelant.
 4. **Exécuter, pas seulement lire**, si la copie locale est sur le commit revu : les tests du projet, le lint, le doctor (`pwsh -NoProfile -File .harness/tools/doctor.ps1`), et tout essai ciblé qui confirme ou infirme un doute (appeler la fonction, rejouer le cas limite, soumettre une commande au vrai hook). Note ce que tu as lancé et le résultat : la section *Méthode* du commentaire le rapporte.
 5. **Vérifier chaque axe** :
-   - **Correction** : logique, cas limites, erreurs, concurrence, valeurs nulles.
+   - **Correction** : logique, cas limites, erreurs, concurrence, valeurs nulles, donnée manquante présentée comme saine.
    - **Sécurité** : entrées non validées, autorisations, secrets, injection, dépendances ajoutées (provenance, version).
    - **Migrations** : compatibles avec la version précédente (on ajoute avant de retirer ; jamais de suppression ou de renommage de colonne dans la même release que le code qui cesse de l'utiliser).
    - **Conventions et architecture** : `AGENTS.md`, modules, `ARCHITECTURE.md`.
