@@ -867,7 +867,8 @@ Describe 'destructive-guard' {
             }
         }
         AfterAll {
-            # Les liens y sont supprimés sans être suivis.
+            # Les liens d'abord, du dernier au premier : rebond pointe sur lien, et Linux ne supprime pas ainsi un lien cassé.
+            foreach ($link in @($script:Links.Keys)[-1..-$script:Links.Count]) { [IO.Directory]::Delete((Join-Path $script:Scratch $link)) }
             [IO.Directory]::Delete($script:ScratchHome, $true)
         }
         It 'permet d''emblée une suppression simple (<tool> : <cmd>)' -ForEach @(
