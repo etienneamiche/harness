@@ -158,7 +158,7 @@ Dans un dépôt de type `libs`, le harness pose `.github/workflows/publish.yml`.
 | `model-guard` | PreToolUse | tous | Agents hors liste blanche refusés ; paramètre `model` refusé |
 | `git-guard` | PreToolUse | tous | Écritures Git/GitHub réservées à `git-ops` ; worktree, rebase -i, push forcé, `--no-verify`, `git add -A` interdits ; branches protégées ; numéro d'issue ; revue `auditor` avant fusion |
 | `secret-guard` | PreToolUse | tous | Fichiers et commandes qui exposeraient un secret |
-| `destructive-guard` | PreToolUse | standard, strict | Commande destructive refusée au premier essai |
+| `destructive-guard` | PreToolUse | standard, strict | Commande destructive refusée au premier essai, sauf une suppression simple dans le dossier temporaire de la session |
 | `config-protection` | PreToolUse | standard, strict | Configs de lint, harness, CI, `.gitignore`, SOPS protégés |
 | `secret-prompt` | UserPromptSubmit | tous | Message contenant un jeton bloqué |
 | `infra-guard` (module `infra`) | PreToolUse | tous | Appel à `kubectl`, `helm`, `tofu`, `terraform`, `argocd` ou `ansible*` refusé avec un code, sauf une lecture reconnue (`kubectl get`, `tofu plan`, `ansible-playbook --check`…), jusqu'à l'accord de l'utilisateur ; cluster nommé et plan enregistré exigés ; état des accords protégé, au mieux |
