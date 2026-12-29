@@ -96,11 +96,11 @@ using namespace System.Management.Automation.Language
             }
             $targets
         }
-        # Strictement sous le dossier temporaire de la session, sans lien ni jonction sur le chemin.
-        function Test-Inside([string] $full) {
-            $rel = [IO.Path]::GetRelativePath($scratch, $full)
+        # Strictement sous le dossier donné, sans lien ni jonction sur le chemin.
+        function Test-Inside([string] $full, [string] $root) {
+            $rel = [IO.Path]::GetRelativePath($root, $full)
             if ($rel -match '^\.\.?([\\/]|$)' -or [IO.Path]::IsPathRooted($rel)) { return $false }
-            $at = $scratch
+            $at = $root
             foreach ($segment in @('') + ($rel -split '[\\/]')) {
                 $at = [IO.Path]::Combine($at, $segment)
                 $attributes = [IO.FileInfo]::new($at).Attributes
@@ -109,11 +109,11 @@ using namespace System.Management.Automation.Language
             $true
         }
         # Ni joker, ni .. (ou nom fini par un point ou une espace, que Windows efface), ni flux NTFS ; et aucun lien de
-        # l'arbre ne sort du dossier temporaire. L'arbre se lit en 3 s au plus : au-delà, la commande n'est pas permise.
+        # l'arbre supprimé n'en sort. L'arbre se lit en 3 s au plus : au-delà, la commande n'est pas permise.
         function Test-Deletable([string] $path) {
             if (-not [IO.Path]::IsPathFullyQualified($path) -or $path -match '[*?\[\]]|[. ]([\\/]|$)|^.{2,}:') { return $false }
             $full = [IO.Path]::GetFullPath($path)
-            if (-not (Test-Inside $full)) { return $false }
+            if (-not (Test-Inside $full $scratch)) { return $false }
             $folders = [Collections.Generic.Stack[string]]::new(); $folders.Push($full)
             while ($folders.Count) {
                 $folder = [IO.DirectoryInfo]::new($folders.Pop())
@@ -122,7 +122,7 @@ using namespace System.Management.Automation.Language
                     if ($clock.ElapsedMilliseconds -gt 3000) { return $false }
                     if ($entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
                         $target = $entry.ResolveLinkTarget($true)
-                        if ($null -eq $target -or -not (Test-Inside $target.FullName)) { return $false }
+                        if ($null -eq $target -or -not (Test-Inside $target.FullName $full)) { return $false }
                     }
                     elseif ($entry -is [IO.DirectoryInfo]) { $folders.Push($entry.FullName) }
                 }
