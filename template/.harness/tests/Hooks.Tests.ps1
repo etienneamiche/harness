@@ -644,7 +644,7 @@ Describe 'git-guard : contournements connus' {
 Describe 'git-guard : lire ou citer une opération réservée n''est pas la lancer' {
     It 'laisse lire un script réservé (<cmd>)' -ForEach @(
         @{ cmd = 'cat .harness/tools/merge-pr.ps1' }, @{ cmd = "sed -n '1,40p' .harness/tools/board.ps1" }
-        @{ cmd = 'grep -n Subject .harness/tools/merge-pr.ps1 | head -5' }, @{ cmd = 'rg -n Subject .harness/tools/open-version-pr.ps1' }
+        @{ cmd = 'grep -n Subject .harness/tools/merge-pr.ps1 | head -5' }, @{ cmd = 'git show HEAD~1 --stat -- .harness/tools/open-version-pr.ps1' }
         @{ cmd = 'git diff -- .harness/tools/merge-pr.ps1' }, @{ cmd = "git diff -- '.harness/tools/board.ps1' 2>&1 | head -50" }
         @{ cmd = 'cd app && git log --oneline -- .harness/tools/board.ps1' }, @{ cmd = 'git -C ../app show HEAD:.harness/tools/open-version-pr.ps1' }
     ) { foreach ($agent in '', 'auditor') { (Invoke-Hook -Data (Bash $cmd $agent)).Decision | Should -Be 'allow' } }
@@ -675,7 +675,8 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
     }
     It 'laisse citer une opération réservée dans un texte (<label>)' -ForEach @(
         @{ label = 'commentaire d''auditor'; agent = 'auditor'; cmd = "gh pr comment 3 --body 'Lancer git push, git reset --soft HEAD~1, gh pr merge 3 puis merge-pr.ps1'" }
-        @{ label = 'fichier du commentaire'; agent = 'auditor'; cmd = "`$body = @'`nLancer git push puis merge-pr.ps1`n'@; Set-Content `$env:TEMP/c.md `$body; gh pr comment 3 --body-file `$env:TEMP/c.md" }
+        @{ label = 'commentaire d''une issue'; agent = 'git-ops'; cmd = "gh issue comment 3 -R o/r --body 'Voir gh repo delete'" }
+        @{ label = 'issue et fichier'; agent = 'git-ops'; cmd = "cat > corps.md <<'EOF'`nVoir gh repo delete et gh pr merge`nEOF`ngh issue create --title 'gh repo delete' --body-file corps.md --label bug" }
         @{ label = 'notes'; agent = ''; cmd = "cat > notes.md <<'EOF'`ngit push, gh release create et board.ps1`nEOF" }
         @{ label = 'message de commit'; agent = 'git-ops'; cmd = "git commit -m 'docs: explain gh repo delete and gh pr merge (#1)'" }
         @{ label = 'push vers main et commit, cités'; agent = 'git-ops'; cmd = "gh pr comment 3 --body 'Ni git push origin main, ni git commit sans message'" }
@@ -684,6 +685,33 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         (Invoke-Hook -Data (Bash $cmd $agent)).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (PowerShell $cmd $agent)).Decision | Should -Be 'allow'
     }
+    It 'laisse citer une opération réservée dans une variable de texte, donnée à --body ou écrite dans un fichier' {
+        $text = "`$body = @'`nLancer git push puis merge-pr.ps1`n'@`n"
+        (Invoke-Hook -Data (PowerShell "$($text)gh pr comment 3 --body `$body" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "$($text)Set-Content c.md `$body; gh pr comment 3 --body-file c.md" 'auditor')).Decision | Should -Be 'allow'
+    }
+    # Refusées sur main : ce que la commande lance n'est visible que dans un mot cité, une option ou une variable.
+    It 'ne prend pas pour une lecture une commande qui peut lancer un programme (<cmd>)' -ForEach @(
+        @{ cmd = "git grep --open='pwsh ./merge-pr.ps1' x" }, @{ cmd = "git grep \-O'pwsh ./merge-pr.ps1' x" }, @{ cmd = "git grep merge-pr.ps1" }
+        @{ cmd = "rg \--pre ./merge-pr.ps1 x" }, @{ cmd = "rg x merge-pr.ps1" }, @{ cmd = "sed -n '1p' \-e '1e pwsh ./merge-pr.ps1' x.md" }, @{ cmd = "sed -n '1p' x.md --expression='1e pwsh ./merge-pr.ps1'" }
+        @{ cmd = "git log \--ext-diff -- merge-pr.ps1" }, @{ cmd = "git log --ext -- merge-pr.ps1" }, @{ cmd = "git diff --textc -- merge-pr.ps1" }, @{ cmd = "git diff --output=x.ps1 HEAD merge-pr.ps1" }, @{ cmd = "git diff '--outpu=x' merge-pr.ps1" }
+        @{ cmd = "git log {--ext-diff,x} -- merge-pr.ps1" }, @{ cmd = "git log `$o -- merge-pr.ps1" }, @{ cmd = "gh repo clone o/r d -- -c core.fsmonitor='pwsh ./merge-pr.ps1'" }, @{ cmd = "gh pr checkout 3 && cat merge-pr.ps1" }
+        @{ cmd = "gh extension install merge-pr.ps1" }, @{ cmd = "gh repo edit o/r --description merge-pr.ps1" }, @{ cmd = "gh pr comment 3 --editor --body merge-pr.ps1" }, @{ cmd = "gh pr view 3 --web -q merge-pr.ps1" }
+        @{ cmd = "gh pr comment 3 `$o merge-pr.ps1" }, @{ cmd = "cat x`r./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x85)./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x2028)./merge-pr.ps1" }
+        @{ cmd = "git log `"`$(cat <<'EOF'`n--ext-diff`nEOF`n)`" merge-pr.ps1" }
+    ) {
+        (Invoke-Hook -Data (Bash $cmd 'auditor')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny'
+    }
+    It 'ne prend pas pour une lecture une commande PowerShell qui peut lancer un programme (<cmd>)' -ForEach @(
+        @{ cmd = "`$o = '-Opwsh ./merge-pr.ps1'; git grep `$o x" }, @{ cmd = "`$body = '-Ogit push origin x'; git grep `$body x" }, @{ cmd = "`$body = '--ext-diff git push origin x'; git log `$body" }
+        @{ cmd = "`$body = 'git push origin x'; gh pr comment 3 `$body" }, @{ cmd = "`$body = 'git push origin x'; `$body = Get-Content x; gh pr comment 3 --body `$body" }, @{ cmd = "gh pr comment 3 --body `$autre --title merge-pr.ps1" }
+        @{ cmd = "`$body = 'git push origin x'; gh pr comment 3 --body `$body.Trim()" }, @{ cmd = "`$body = 'git push `" --web'; gh pr comment 3 --body `$body" }, @{ cmd = "git log --grep 'x`" --ext-diff `"git push'" }, @{ cmd = "git log --grep 'a b\' 'git push --ext-diff c'" }
+        @{ cmd = "Write-Output `$ExecutionContext.InvokeCommand.InvokeScript('./merge-pr.ps1')" }, @{ cmd = "`$body = 'git push origin x'; Write-Output `$ExecutionContext.InvokeCommand.InvokeScript(`$body)" }
+        @{ cmd = "'./merge-pr.ps1' -replace 'x', { }" }, @{ cmd = "('./merge-pr.ps1')" }, @{ cmd = "'./merge-pr.ps1'.ForEach('Trim')" }, @{ cmd = "`$x = 'a' + './merge-pr.ps1'" }, @{ cmd = "`$x = [scriptblock]'./merge-pr.ps1'" }
+        @{ cmd = "`${function:cat} = './merge-pr.ps1'; cat" }, @{ cmd = "`$function:cat = './merge-pr.ps1'; cat x" }, @{ cmd = "`$env:PAGER = './merge-pr.ps1'; git log" }
+        @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
+    ) { (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny' }
     It 'réserve toujours une opération que la commande peut lancer, même citée (<cmd>)' -ForEach @(
         @{ cmd = "bash -c 'git push origin x'" }, @{ cmd = "`$body = 'git push origin x'; iex `$body" }, @{ cmd = "msg='git push origin x'; `$msg" }
         @{ cmd = "cat > x.md <<'EOF'`ngit push origin x`nEOF`nbash x.md" }, @{ cmd = "`$body = 'git push origin x'; [scriptblock]::Create(`$body).Invoke()" }
@@ -701,13 +729,21 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
     It 'ne prend pas l''option d''une autre commande pour celle de gh api (<cmd>)' -ForEach @(
         @{ cmd = "gh api repos/o/r/releases --jq '.[0].tag_name'`nhelm template app ./chart -f values.yaml" }
         @{ cmd = "gh api repos/o/r/pulls/7; helm template app ./chart -f values.yaml" }
+        @{ cmd = "gh api repos/o/r/pulls/7`n`nhelm template app ./chart -f values.yaml" }
     ) { (Invoke-Hook -Data (Bash $cmd 'dev') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'allow' }
     It 'voit toujours une écriture gh api, sur plusieurs lignes aussi (<cmd>)' -ForEach @(
         @{ cmd = 'gh api repos/o/r/issues/7/comments -f body=x' }, @{ cmd = "gh api repos/o/r/issues/7/comments \`n  -f body=x" }
         @{ cmd = "gh api repos/o/r/issues/7/comments ```n  -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments --jq '`n.id`n' -f body=x" }
         @{ cmd = "gh api repos/o/r/issues/7/comments --jq `"`n.id`n`" -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments -H 'a: b',`n'-f' body=x" }
         @{ cmd = "helm template x`ngh api repos/o/r/issues/7/comments -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments -f body=x`ngh api -X GET search/issues" }
-    ) { (Invoke-Hook -Data (Bash $cmd 'git-ops') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'deny' }
+        @{ cmd = "gh api repos/o/r/x -H 'a: b',`n`n'-f' body=x" }, @{ cmd = "gh api repos/o/r/x -H 'a: b',`n`n'c: d' -f body=x" }, @{ cmd = "gh api repos/o/r/x -H 'a: b', `n  `n c -f body=x" }
+        @{ cmd = "gh api repos/o/r/x -H 'a: b', # note`n`n c -f body=x" }, @{ cmd = "gh api repos/o/r/x -H 'a: b',`n# note`n c -f body=x" }, @{ cmd = "gh api repos/o/r/x -H 'a: b',`n<# note #> c -f body=x" }
+        @{ cmd = "gh api repos/o/r/x -H 'a: b' ```n`n -f body=x" }, @{ cmd = "gh api repos/o/r/x -H ('a: b' +`n 'c') -f body=x" }, @{ cmd = "gh api repos/o/r/x -H @(`n'a: b'`n'c'`n) -f body=x" }
+        @{ cmd = "gh api repos/o/r/x -H `$h[`n0`n] -f body=x" }, @{ cmd = "gh api repos/o/r/x -f body='2>&1 -X GET `$x'" }, @{ cmd = "gh api repos/o/r/x -f body=`"-X GET `$x`"" }, @{ cmd = "gh api repos/o/r/x -f body=x 2>&1 -X GET" }
+    ) {
+        (Invoke-Hook -Data (Bash $cmd 'git-ops') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'deny'
+        if ($cmd -notmatch '\\\n') { (Invoke-Hook -Data (PowerShell $cmd 'git-ops') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'deny' }
+    }
 }
 
 Describe 'auditor-write' {

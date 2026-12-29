@@ -10,7 +10,7 @@
     Run      = {
         param($ctx)
         if ($ctx.AgentType -ne 'auditor') { return }
-        $deny = @{ Decision = 'deny'; Reason = "auditor n'écrit que son commentaire de revue, avec l'outil Write, dans un nouveau fichier .md ou .json du dossier temporaire du système, hors de tout dépôt et sans lien sur le chemin." }
+        $deny = @{ Decision = 'deny'; Reason = "auditor n'écrit que son commentaire de revue, avec l'outil Write, dans un fichier .md ou .json du dossier temporaire du système, hors de tout dépôt et sans lien sur le chemin." }
         if ($ctx.ToolName -ne 'Write') { return $deny }
 
         $temp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
