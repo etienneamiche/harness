@@ -80,7 +80,7 @@
             $commands = [Collections.Generic.List[hashtable]]::new()
             $docs = [Collections.Generic.Queue[hashtable]]::new()
             $groups = [Collections.Generic.Stack[hashtable]]::new()
-            $st = @{ Plain = [Text.StringBuilder]::new(); Command = $null; Word = $null; Group = $null }
+            $st = @{ Plain = [Text.StringBuilder]::new(); Command = $null; Word = $null; Group = $null; Cut = $false }
             # ( ou { ouvre un groupe. Après un mot (iex (…), $(…)), sa sortie va à ce mot : son texte reste visible.
             $openGroup = { param([bool] $fed) $groups.Push(@{ From = $commands.Count; Fed = $fed }) }
             $closeGroup = {
@@ -131,7 +131,10 @@
                 $head = $s.Substring($i, [Math]::Min(3, $n - $i))
                 $rest = $false
                 if ($c -eq "`n") {
-                    & $between $c $true $false; $i++; & $flush
+                    # End : cette fin de ligne termine la commande à coup sûr (ni groupe ouvert, ni liste pwsh qui continue).
+                    $ends = -not $groups.Count -and -not ($null -ne $st.Command -and $st.Command.Words.Count -and $st.Command.Words[$st.Command.Words.Count - 1].Text.EndsWith(','))
+                    & $between '' $true $false; & $flush
+                    $pieces.Add(@{ Raw = "`n"; Mask = $null; Hide = $false; End = $ends }); $i++
                     # Corps des heredocs cités ouverts sur la ligne qui se termine : jusqu'à leur ligne de fin.
                     while ($docs.Count) {
                         $doc = $docs.Dequeue(); $from = $i
@@ -178,7 +181,7 @@
                 elseif ($c -eq '`' -or $c -match $smart -or $c -eq '#') { $rest = $true }
                 elseif ($c -eq '$' -and $i + 1 -lt $n -and ($s[$i + 1] -eq "'" -or $s[$i + 1] -eq '"')) { $rest = $true }
                 elseif ($c -eq '$' -and $head -clike '$(*' -and ($m = $catHeredoc.Match($s, $i)).Success) { & $cited $m.Value ''; $i += $m.Length; continue }
-                elseif ($c -eq '-' -and $head -ceq '--%') { & $between (' ' + $s.Substring($i + 3).Replace('"', '')) $false $false; $i = $n; break }
+                elseif ($c -eq '-' -and $head -ceq '--%') { & $between (' ' + $s.Substring($i + 3).Replace('"', '')) $false $false; $st.Cut = $true; $i = $n; break }
                 elseif ($c -eq '<' -and $head -clike '<#*') { $rest = $true }
                 elseif ($c -eq '<' -and $head -ceq '<<<') { & $plain '<<<'; $i += 3; continue }
                 elseif ($c -eq '<' -and $head -clike '<<*') {
@@ -208,12 +211,14 @@
                 else { & $plain $c; $i++; continue }
                 if ($rest) {
                     if ($null -ne $st.Command) { $st.Command.Rest = $true }
+                    $st.Cut = $true
                     [void] $st.Plain.Append($s, $i, $n - $i); break
                 }
             }
             & $flush
             foreach ($command in $commands) { $command.Names = @(foreach ($w in $command.Words) { $w.Text }) }
-            @{ Pieces = $pieces; Commands = $commands }
+            # Cut : la fin de la commande n'a pas été découpée, d'autres commandes peuvent s'y trouver.
+            @{ Pieces = $pieces; Commands = $commands; Cut = $st.Cut }
         }
         # Le programme d'une commande, et sa sous-commande : la clé de $textOptions. Ce qui le précède sans
         # changer l'analyse est sauté ($r = git…, if git…, X=1 git…, time git…), et un chemin vers lui vaut lui.
@@ -319,8 +324,10 @@
         # >& et &> sont des redirections : leur & ne coupe pas un motif.
         $unredirect = { param([string] $t) $t.Replace('>&', '> ').Replace('&>', ' >') }
         $render = {
-            param([bool] $allCited, [bool] $ansiC)
-            $text = -join @(foreach ($p in $split.Pieces) { if ($p.Hide -or ($allCited -and $null -ne $p.Mask)) { $p.Mask } else { $p.Raw } })
+            param([bool] $allCited, [bool] $ansiC, [bool] $ends, [bool] $all)
+            $text = -join @(foreach ($p in $split.Pieces) {
+                    if ($ends -and $p['End']) { ";`n" } elseif (($p.Hide -and -not $all) -or ($allCited -and $null -ne $p.Mask)) { $p.Mask } else { $p.Raw }
+                })
             if ($ansiC) { $text = [regex]::Replace($text, '(?<![^\s=(;|&])\$''(?:[^''\\]|\\.)*''', { param($m) $m.Value -replace '\\[nrt]', ' ' }) }
             & $unredirect ((& $normalize $text) -replace '[''"`]', ' ')
         }
@@ -350,11 +357,62 @@
             }
         }
 
+        # Une commande dont chaque programme, connu, ne fait que lire, citer ou écrire du texte : rien de ce qu'elle nomme
+        # n'y est lancé. Dans le doute, non : découpage interrompu, appel par &, autre programme, redirection vers autre
+        # chose qu'un fichier de texte, option qui lance un programme.
+        function Test-Inert {
+            if ($split.Cut -or $noText -match '(?<!&)&(?!&)') { return $false }
+            foreach ($command in $split.Commands) {
+                $words = @($command.Words); $w = @($command.Names)
+                if (-not $w.Count) { return $false }
+                # Une chaîne seule : pwsh l'affiche, bash la lancerait (sauf @'…'@, qui n'est pas du bash).
+                if ($w.Count -eq 1 -and $words[0].Parts.Count) {
+                    if ($words[0].Lead -match "^(?:\`$\w+|$textName)\+?=`$") { continue }
+                    if ($words[0].Lead -eq '' -and ($ctx.ToolName -eq 'PowerShell' -or $words[0].Parts[0].Raw.StartsWith("@'"))) { continue }
+                }
+                if ($w.Count -ge 3 -and $w[0] -match '^\$\w+$' -and $w[1] -in '=', '+=') {
+                    if ($w.Count -eq 3 -and $words[2].Parts.Count -and $words[2].Lead -eq '') { continue }
+                    $words = @($words[2..($words.Count - 1)]); $w = @($w[2..($w.Count - 1)])
+                }
+                $line = @(for ($k = 0; $k -lt $w.Count; $k++) {
+                        if ($words[$k].Parts.Count -and $words[$k].Lead -notmatch '>' -and ($k -eq 0 -or $w[$k - 1] -notmatch '>$')) { 'x' } else { $w[$k] }
+                    }) -join ' '
+                if (($line -replace '(?<= )[\d*&]?>>? ?(?:&?\d|/dev/null|\$null|[^\s>]+\.(?:md|markdown|txt))(?= |$)') -match '>') { return $false }
+                $options = @($w | Select-Object -Skip 1)
+                $program = Get-Program $w
+                $known = switch ($w[0]) {
+                    { $_ -in 'cat', 'head', 'tail', 'wc', 'ls', 'grep', 'echo', 'cd', 'pwd', 'Get-Content', 'Get-ChildItem', 'Get-Item', 'Test-Path', 'Select-String', 'Select-Object', 'Measure-Object', 'Out-String', 'Out-Null', 'Set-Location', 'Write-Output', 'Write-Host' } { $true; break }
+                    { $_ -in 'Set-Content', 'Add-Content', 'Out-File' } { $program -eq 'text-file'; break }
+                    'tee' { -not @($options | Where-Object { $_ -ne '-a' -and $_ -inotmatch $textFile }).Count; break }
+                    'rg' { -not @($options | Where-Object { $_ -match '^--(?:pre|hostname-bin)(?:=|$)' }).Count; break }
+                    # sed n'est sûr que pour afficher des lignes : ses commandes e et w lancent et écrivent.
+                    'sed' { $options.Count -ge 2 -and $options[0] -ceq '-n' -and $options[1] -cmatch '^[\d,$p; ]+$' -and -not @($options | Select-Object -Skip 1 | Where-Object { $_ -match '^-' }).Count; break }
+                    'git' {
+                        $program -cmatch '^git (diff|log|show|status|blame|grep|ls-files|rev-parse|merge-base|branch|add|commit|commit-tree|tag|merge|notes|push)$' -and
+                        -not @($options | Where-Object { $_ -cmatch '^(?:-c|-O.*|--(?:config-env|exec|open-files-in-pager|ext-diff|textconv|receive-pack).*)$' }).Count
+                        break
+                    }
+                    'gh' { $program -cmatch '^gh (pr|issue|api|release|project|run|repo)( |$)'; break }
+                }
+                if (-not $known) { return $false }
+            }
+            $true
+        }
+        # Le texte comparé aux opérations réservées et à gh pr merge : les mêmes lectures que pour les interdits, où une
+        # commande s'arrête en plus à sa fin de ligne (gh api …⏎helm template -f x). Le texte retiré n'y manque que si
+        # aucun programme de la commande ne peut le lancer ($body = 'git push …'; iex $body).
+        $inert = Test-Inert
+        $views = @(& $render $false $false $true; & $render $true $false $true)
+        if ($ansiC) { $views += & $render $false $true $true }
+        if (-not $inert) { $views += & $render $false $false $true $true }
+
         # 2. Opérations réservées : classe d'opération → agents autorisés.
         $restricted = Get-Value $config 'restrictedCommands' @{}
         foreach ($pattern in $restricted.Keys) {
+            # Un script réservé (….ps1) que la commande ne fait que lire ou nommer.
+            if ($inert -and $pattern.EndsWith('\.ps1')) { continue }
             $owners = @($restricted[$pattern])
-            if ($cmd -match $pattern -and $owners -notcontains $agent) {
+            if (($views -match $pattern) -and $owners -notcontains $agent) {
                 $reason = if ($owners) { "$who ne peut pas lancer cette commande, réservée à : $($owners -join ', '). Déléguer à l'agent concerné." }
                           else { "cette commande est réservée à l'utilisateur : la lui proposer, sans la lancer." }
                 return @{ Decision = 'deny'; Reason = $reason }
@@ -376,7 +434,7 @@
 
         # 3. Push vers une branche protégée.
         $protected = @(Get-Value $config 'protectedBranches' @())
-        if ($protected -and $cmd -match 'git\s+push\b(?<args>[^;&|]*)') {
+        if ($protected -and ($views -match 'git\s+push\b') -and $cmd -match 'git\s+push\b(?<args>[^;&|]*)') {
             # `git push [options] <remote> <refspec>` : sans refspec, c'est la branche courante.
             $positional = @($Matches['args'].Trim() -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
             $branch = if ($positional.Count -ge 2) {
@@ -389,7 +447,7 @@
         }
 
         # 4. Message de commit avec le numéro d'issue.
-        if ((Get-Value $config 'requireIssueRef' $false) -and $cmd -match 'git\s+commit\b') {
+        if ((Get-Value $config 'requireIssueRef' $false) -and ($views -match 'git\s+commit\b')) {
             if ($cmd -notmatch '\s(-m|--message)[\s=]' -and $cmd -notmatch '\s(-F|--file)[\s=]') {
                 return @{ Decision = 'deny'; Reason = 'commit sans message en ligne de commande : utiliser -m "type(scope): description (#n)".' }
             }
@@ -409,7 +467,7 @@
         # analyser de façon fiable (échappements, commandes enchaînées, --repo…) : la fusion passe par
         # .harness/tools/merge-pr.ps1, aux paramètres typés, qui vérifie la revue auditor et fusionne
         # le commit revu et lui seul (--match-head-commit). Ce script est réservé à git-ops (§2).
-        if ($cmd -match '\bgh(\s+(-R|--repo)(=|\s+)\S+|\s+--?[\w-]+)*\s+pr\s+merge\b') {
+        if ($views -match '\bgh(\s+(-R|--repo)(=|\s+)\S+|\s+--?[\w-]+)*\s+pr\s+merge\b') {
             return @{ Decision = 'deny'; Reason = "pas de 'gh pr merge' direct : fusionner avec pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <n> -Subject `"type(scope): description (#n)`" (-Strategy merge pour une release, un hotfix ou le report de main dans develop, en gitflow seulement)." }
         }
     }

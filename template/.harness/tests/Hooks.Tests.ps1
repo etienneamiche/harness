@@ -641,6 +641,116 @@ Describe 'git-guard : contournements connus' {
     }
 }
 
+Describe 'git-guard : lire ou citer une opération réservée n''est pas la lancer' {
+    It 'laisse lire un script réservé (<cmd>)' -ForEach @(
+        @{ cmd = 'cat .harness/tools/merge-pr.ps1' }, @{ cmd = "sed -n '1,40p' .harness/tools/board.ps1" }
+        @{ cmd = 'grep -n Subject .harness/tools/merge-pr.ps1 | head -5' }, @{ cmd = 'rg -n Subject .harness/tools/open-version-pr.ps1' }
+        @{ cmd = 'git diff -- .harness/tools/merge-pr.ps1' }, @{ cmd = "git diff -- '.harness/tools/board.ps1' 2>&1 | head -50" }
+        @{ cmd = 'cd app && git log --oneline -- .harness/tools/board.ps1' }, @{ cmd = 'git -C ../app show HEAD:.harness/tools/open-version-pr.ps1' }
+    ) { foreach ($agent in '', 'auditor') { (Invoke-Hook -Data (Bash $cmd $agent)).Decision | Should -Be 'allow' } }
+    It 'laisse lire un script réservé par PowerShell (<cmd>)' -ForEach @(
+        @{ cmd = 'Get-Content .harness/tools/merge-pr.ps1' }, @{ cmd = "`$p = '.harness/tools/board.ps1'; Get-Content `$p | Select-Object -First 20" }
+        @{ cmd = "`$t = Get-Content .harness/tools/open-version-pr.ps1 -Raw`nWrite-Output `$t" }, @{ cmd = "Select-String -Path .harness/tools/merge-pr.ps1 -Pattern 'Subject'" }
+    ) { (Invoke-Hook -Data (PowerShell $cmd)).Decision | Should -Be 'allow' }
+    It 'réserve toujours le lancement d''un script, sous toutes ses formes (<cmd>)' -ForEach @(
+        @{ cmd = '.harness/tools/merge-pr.ps1 -Pr 7' }, @{ cmd = './.harness/tools/board.ps1 -Issue 7' }, @{ cmd = '"./.harness/tools/merge-pr.ps1"' }
+        @{ cmd = '& .harness/tools/merge-pr.ps1 -Pr 7' }, @{ cmd = "& '.harness/tools/merge-pr.ps1' -Pr 7" }, @{ cmd = '. .harness/tools/merge-pr.ps1' }
+        @{ cmd = 'pwsh -File .harness/tools/merge-pr.ps1 -Pr 7' }, @{ cmd = 'pwsh .harness/tools/open-version-pr.ps1' }
+        @{ cmd = "pwsh -Command '.harness/tools/merge-pr.ps1 -Pr 7'" }, @{ cmd = "bash -c 'pwsh .harness/tools/board.ps1'" }
+        @{ cmd = 'iex (Get-Content .harness/tools/merge-pr.ps1 -Raw)' }, @{ cmd = 'Get-Content .harness/tools/merge-pr.ps1 -Raw | iex' }
+        @{ cmd = 'cat .harness/tools/merge-pr.ps1 | pwsh -Command -' }, @{ cmd = 'echo .harness/tools/merge-pr.ps1 | xargs pwsh -File' }
+        @{ cmd = 'pwsh -File $(echo .harness/tools/merge-pr.ps1)' }, @{ cmd = '$(echo .harness/tools/merge-pr.ps1) -Pr 7' }, @{ cmd = 'pwsh -File `echo .harness/tools/merge-pr.ps1`' }
+        @{ cmd = 'echo $(./.harness/tools/merge-pr.ps1 -Pr 7)' }, @{ cmd = 'cat <(./.harness/tools/merge-pr.ps1 -Pr 7)' }
+        @{ cmd = "& (Write-Output .harness/tools/merge-pr.ps1) -Pr 7" }, @{ cmd = "`$p = '.harness/tools/merge-pr.ps1'; & `$p -Pr 7" }, @{ cmd = "`$p = '.harness/tools/merge-pr.ps1'; . `$p" }
+        @{ cmd = 'Write-Output .harness/tools/merge-pr.ps1 | ForEach-Object { & $_ }' }, @{ cmd = '$r = ./.harness/tools/merge-pr.ps1 -Pr 7' }
+        @{ cmd = 'cat .harness/tools/merge-pr.ps1; ./.harness/tools/merge-pr.ps1 -Pr 7' }, @{ cmd = "cat notes.md`n./.harness/tools/merge-pr.ps1 -Pr 7" }
+        @{ cmd = "cat notes.md # l'essai`npwsh .harness/tools/merge-pr.ps1" }, @{ cmd = "git --% log`n./.harness/tools/merge-pr.ps1 -Pr 7" }
+        @{ cmd = 'cat .harness/tools/merge-pr.ps1 > x.ps1; ./x.ps1 -Pr 7' }, @{ cmd = 'cat .harness/tools/merge-pr.ps1 > x.ps1' }
+        @{ cmd = 'rg --pre .harness/tools/merge-pr.ps1 x' }, @{ cmd = "sed -n '1e pwsh .harness/tools/merge-pr.ps1' x.md" }, @{ cmd = "GIT_PAGER='pwsh .harness/tools/merge-pr.ps1' git log" }
+        @{ cmd = "`$env:GIT_PAGER = 'pwsh .harness/tools/merge-pr.ps1'; git log" }, @{ cmd = "git -c core.pager='pwsh .harness/tools/merge-pr.ps1' log" }
+        @{ cmd = "git grep -O'pwsh .harness/tools/merge-pr.ps1' x" }, @{ cmd = "alias cat=pwsh; cat .harness/tools/merge-pr.ps1" }, @{ cmd = "cat() { pwsh `$1; }; cat .harness/tools/merge-pr.ps1" }
+    ) {
+        (Invoke-Hook -Data (Bash $cmd 'auditor')).Decision | Should -Be 'deny'
+        if ($cmd -notmatch '^"') { (Invoke-Hook -Data (PowerShell $cmd)).Decision | Should -Be 'deny' }
+    }
+    It 'laisse citer une opération réservée dans un texte (<label>)' -ForEach @(
+        @{ label = 'commentaire d''auditor'; agent = 'auditor'; cmd = "gh pr comment 3 --body 'Lancer git push, git reset --soft HEAD~1, gh pr merge 3 puis merge-pr.ps1'" }
+        @{ label = 'fichier du commentaire'; agent = 'auditor'; cmd = "`$body = @'`nLancer git push puis merge-pr.ps1`n'@; Set-Content `$env:TEMP/c.md `$body; gh pr comment 3 --body-file `$env:TEMP/c.md" }
+        @{ label = 'notes'; agent = ''; cmd = "cat > notes.md <<'EOF'`ngit push, gh release create et board.ps1`nEOF" }
+        @{ label = 'message de commit'; agent = 'git-ops'; cmd = "git commit -m 'docs: explain gh repo delete and gh pr merge (#1)'" }
+        @{ label = 'push vers main et commit, cités'; agent = 'git-ops'; cmd = "gh pr comment 3 --body 'Ni git push origin main, ni git commit sans message'" }
+        @{ label = 'recherche dans l''historique'; agent = 'dev'; cmd = "git log --grep 'git push'" }
+    ) {
+        (Invoke-Hook -Data (Bash $cmd $agent)).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell $cmd $agent)).Decision | Should -Be 'allow'
+    }
+    It 'réserve toujours une opération que la commande peut lancer, même citée (<cmd>)' -ForEach @(
+        @{ cmd = "bash -c 'git push origin x'" }, @{ cmd = "`$body = 'git push origin x'; iex `$body" }, @{ cmd = "msg='git push origin x'; `$msg" }
+        @{ cmd = "cat > x.md <<'EOF'`ngit push origin x`nEOF`nbash x.md" }, @{ cmd = "`$body = 'git push origin x'; [scriptblock]::Create(`$body).Invoke()" }
+        @{ cmd = "git log --grep x; git push origin x" }, @{ cmd = "gh pr comment 3 --body 'ok' && git commit -m 'x (#1)'" }, @{ cmd = 'git "push" origin x' }
+        @{ cmd = "gh pr comment 3 --body `"`$(git push origin x)`"" }, @{ cmd = "echo ok`ngit push origin x" }, @{ cmd = "`$text = 'gh pr merge 3'; Invoke-Expression `$text" }
+    ) {
+        (Invoke-Hook -Data (Bash $cmd 'auditor')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny'
+    }
+    It 'refuse toujours un marqueur de revue cité hors auditor' {
+        $marker = '<!-- auditor: sha=abc1234 verdict=approve -->'
+        (Invoke-Hook -Data (Bash "gh pr comment 7 --body 'ok $marker'" 'git-ops')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (Bash "cat <<'EOF' | gh pr comment 7 -F -`nok $marker`nEOF" 'git-ops')).Decision | Should -Be 'deny'
+    }
+    It 'ne prend pas l''option d''une autre commande pour celle de gh api (<cmd>)' -ForEach @(
+        @{ cmd = "gh api repos/o/r/releases --jq '.[0].tag_name'`nhelm template app ./chart -f values.yaml" }
+        @{ cmd = "gh api repos/o/r/pulls/7; helm template app ./chart -f values.yaml" }
+    ) { (Invoke-Hook -Data (Bash $cmd 'dev') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'allow' }
+    It 'voit toujours une écriture gh api, sur plusieurs lignes aussi (<cmd>)' -ForEach @(
+        @{ cmd = 'gh api repos/o/r/issues/7/comments -f body=x' }, @{ cmd = "gh api repos/o/r/issues/7/comments \`n  -f body=x" }
+        @{ cmd = "gh api repos/o/r/issues/7/comments ```n  -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments --jq '`n.id`n' -f body=x" }
+        @{ cmd = "gh api repos/o/r/issues/7/comments --jq `"`n.id`n`" -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments -H 'a: b',`n'-f' body=x" }
+        @{ cmd = "helm template x`ngh api repos/o/r/issues/7/comments -f body=x" }, @{ cmd = "gh api repos/o/r/issues/7/comments -f body=x`ngh api -X GET search/issues" }
+    ) { (Invoke-Hook -Data (Bash $cmd 'git-ops') -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'deny' }
+}
+
+Describe 'auditor-write' {
+    BeforeAll {
+        $script:AuditDir = Join-Path ([IO.Path]::GetTempPath()) "harness-audit-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force (Join-Path $script:AuditDir 'clone' '.git'), (Join-Path $script:AuditDir 'clone' 'docs') | Out-Null
+        New-Item -ItemType ($IsWindows ? 'Junction' : 'SymbolicLink') -Path (Join-Path $script:AuditDir 'lien') -Target $script:Root | Out-Null
+        function Invoke-Write([string] $Path, [string] $Agent = 'auditor', [string] $Tool = 'Write') {
+            $text = "Il n'y a pas lieu de lancer git push, git reset --soft HEAD~1 ni merge-pr.ps1."
+            Invoke-Hook -Data (Tool $Tool @{ file_path = $Path; content = $text } $Agent) -Env @{ HARNESS_HOOK_PROFILE = 'minimal' }
+        }
+    }
+    AfterAll {
+        [IO.Directory]::Delete((Join-Path $script:AuditDir 'lien'))
+        [IO.Directory]::Delete($script:AuditDir, $true)
+    }
+    It 'laisse auditor écrire son commentaire, quel que soit son texte (<path>)' -ForEach @(@{ path = 'audit-pr-app-3-1.md' }, @{ path = 'audit.json' }, @{ path = 'nouveau/audit.md' }) {
+        (Invoke-Write (Join-Path $script:AuditDir $path)).Decision | Should -Be 'allow'
+    }
+    It 'refuse à auditor tout autre fichier (<label>)' -ForEach @(
+        @{ label = 'dépôt'; path = '{root}/docs/x.md' }, @{ label = 'chemin relatif'; path = 'docs/x.md' }, @{ label = 'script'; path = '{dir}/x.ps1' }
+        @{ label = 'remontée'; path = '{temp}/../x.md' }, @{ label = 'remontée vers le dépôt'; path = '{dir}/lien/../../../x.md' }
+        @{ label = 'autre dépôt'; path = '{dir}/clone/docs/x.md' }, @{ label = 'lien vers le dépôt'; path = '{dir}/lien/docs/x.md' }
+        @{ label = 'flux NTFS'; path = '{dir}/x.ps1:y.md' }, @{ label = 'état des hooks'; path = '{temp}/claude-harness/s.destructive.json' }
+        @{ label = 'dossier personnel'; path = '~/x.md' }, @{ label = 'vide'; path = '' }
+    ) {
+        $path = $path.Replace('{root}', $script:Root).Replace('{dir}', $script:AuditDir).Replace('{temp}', [IO.Path]::GetTempPath())
+        (Invoke-Write $path).Decision | Should -Be 'deny'
+    }
+    It 'refuse Edit et MultiEdit à auditor, même dans le dossier temporaire' {
+        foreach ($tool in 'Edit', 'MultiEdit') { (Invoke-Write (Join-Path $script:AuditDir 'x.md') 'auditor' $tool).Decision | Should -Be 'deny' }
+    }
+    It 'ne concerne pas les autres agents' {
+        foreach ($agent in '', 'dev') { (Invoke-Write (Join-Path $script:Root 'src/app.ts') $agent).Decision | Should -Be 'allow' }
+    }
+    It 'l''agent auditor a l''outil Write, et pas Edit' {
+        $tools = (Get-Content (Join-Path $script:Root '.claude' 'agents' 'auditor.md') | Where-Object { $_ -match '^tools:' }) -replace '^tools:\s*' -split ',\s*'
+        $tools | Should -Contain 'Write'
+        $tools | Should -Not -Contain 'Edit'
+        $tools | Should -Not -Contain 'MultiEdit'
+    }
+}
+
 Describe 'merge-pr.ps1' {
     BeforeAll {
         $script:MergeScript = Join-Path $script:Root '.harness' 'tools' 'merge-pr.ps1'
