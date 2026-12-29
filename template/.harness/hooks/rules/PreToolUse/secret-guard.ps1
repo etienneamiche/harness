@@ -39,33 +39,57 @@ using namespace System.Management.Automation.Language
                     $ast = [Parser]::ParseInput($cmd, [ref] $null, [ref] $errors)
                     $nodes = @(if (-not $errors) { $ast.FindAll({ $true }, $true) })
                     foreach ($node in $nodes) {
-                        if ($node -is [MemberExpressionAst] -and $node.Member -is [StringConstantExpressionAst] -and $node.Member.StringConstantType -eq 'BareWord') {
-                            & $hide $node.Member.Extent.StartOffset $node.Member.Extent.Text.Length
+                        if ($node -isnot [MemberExpressionAst] -or $node.Member -isnot [StringConstantExpressionAst] -or $node.Member.StringConstantType -ne 'BareWord') { continue }
+                        # Le texte d'un bloc peut partir vers un autre programme (ssh hote "$({ … })"), où ce n'est plus une propriété :
+                        # seuls les blocs des commandes connues comptent, et aucun corps de fonction.
+                        $known = $true; $inBlock = $false
+                        for ($up = $node.Parent; $up -and $known; $up = $up.Parent) {
+                            if ($up -is [FunctionDefinitionAst]) { $known = $false }
+                            elseif ($up -is [ScriptBlockExpressionAst]) { $inBlock = $true }
+                            elseif ($inBlock -and $up -is [CommandAst]) { $inBlock = $false; $known = $up.GetCommandName() -in 'ForEach-Object', '%', 'Where-Object', '?', 'Sort-Object', 'Group-Object', 'Select-Object' }
                         }
+                        if ($known -and -not $inBlock) { & $hide $node.Member.Extent.StartOffset $node.Member.Extent.Text.Length }
                     }
-                    $isCodeFile = { param($node) $node -and $node.Extent.Text -match "^[^@].*$codeFile[`"']?$" }
+                    # Une écriture de code et rien d'autre : chaque nœud du script est d'un type connu, chaque commande est une
+                    # écriture vers un fichier de code, Set-Location ou Join-Path, et chaque variable est simple.
+                    $types = 'ScriptBlockAst', 'NamedBlockAst', 'AssignmentStatementAst', 'PipelineAst', 'CommandAst', 'CommandExpressionAst', 'CommandParameterAst',
+                        'StringConstantExpressionAst', 'ExpandableStringExpressionAst', 'VariableExpressionAst', 'ParenExpressionAst'
+                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@|.?\w{2,}:).*$codeFile[`"']?\)?$" }
                     $writes = 0; $others = 0
                     foreach ($node in $nodes) {
-                        if ($node -is [CommandAst]) {
+                        if ($node -is [InvokeMemberExpressionAst]) {
+                            # Le type et le nom de la méthode sont lus ici, avec l'appel.
+                            if ($node.Extent.Text -match '^\[(System\.)?IO\.File\]::(Write|Append)AllText\(' -and (& $isCodeFile $node.Arguments[0])) { $writes++ } else { $others++ }
+                        }
+                        elseif ($node -is [TypeExpressionAst]) { if ($node.Parent -isnot [InvokeMemberExpressionAst]) { $others++ } }
+                        elseif ($node.GetType().Name -notin $types -or ($node -is [PipelineAst] -and $node.Background)) { $others++ }
+                        elseif ($node -is [AssignmentStatementAst]) {
+                            # $x = '…' ou $x = Join-Path …, seulement.
+                            $right = $node.Right
+                            $simple = ($right -is [CommandExpressionAst] -and $right.Expression -is [StringConstantExpressionAst]) -or
+                                ($right -is [PipelineAst] -and $right.PipelineElements.Count -eq 1 -and $right.PipelineElements[0] -is [CommandAst] -and $right.PipelineElements[0].GetCommandName() -eq 'Join-Path')
+                            if ($node.Operator -ne 'Equals' -or $node.Left -isnot [VariableExpressionAst] -or -not $simple) { $others++ }
+                        }
+                        elseif ($node -is [CommandExpressionAst]) {
+                            # Ailleurs, une expression n'est que l'entrée d'une écriture, ou WriteAllText.
+                            if ($node.Parent -is [PipelineAst] -and $node.Parent.PipelineElements.Count -eq 1 -and $node.Expression -isnot [InvokeMemberExpressionAst]) { $others++ }
+                        }
+                        elseif ($node -is [VariableExpressionAst]) { if ($node.Splatted -or $node.VariablePath.UserPath -notmatch '^\w+$') { $others++ } }
+                        elseif ($node -is [CommandParameterAst]) { if ($node.ParameterName -notin 'Path', 'LiteralPath', 'FilePath', 'ChildPath', 'Value', 'InputObject', 'Encoding', 'Force', 'NoNewline', 'Append') { $others++ } }
+                        elseif ($node -is [CommandAst]) {
                             $name = $node.GetCommandName()
-                            if ($name -in 'Set-Location', 'cd', 'Join-Path') { continue }
-                            $target = if ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
+                            if ($node.InvocationOperator -ne 'Unknown') { $others++ }
+                            elseif ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
                                 $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
-                                foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } }
+                                $target = foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } }
+                                if (& $isCodeFile $target) { $writes++ } else { $others++ }
                             }
+                            elseif ($name -notin 'Set-Location', 'cd', 'Join-Path') { $others++ }
                         }
-                        elseif ($node -is [InvokeMemberExpressionAst]) {
-                            $target = if ($node.Extent.Text -match '^\[(System\.)?IO\.File\]::(Write|Append)AllText\(') { $node.Arguments[0] }
-                        }
-                        elseif ($node -is [FileRedirectionAst]) { $target = $null }
-                        else { continue }
-                        if (& $isCodeFile $target) { $writes++ } else { $others++ }
                     }
                     if ($writes -and -not $others) {
                         foreach ($node in $nodes) {
-                            if ($node -is [StringConstantExpressionAst] -or $node -is [ExpandableStringExpressionAst]) {
-                                if ("$($node.StringConstantType)" -like '*HereString') { & $hideProperties $node.Extent.StartOffset $node.Extent.Text }
-                            }
+                            if ($node -is [StringConstantExpressionAst] -and "$($node.StringConstantType)" -like '*HereString') { & $hideProperties $node.Extent.StartOffset $node.Extent.Text }
                         }
                     }
                 }
