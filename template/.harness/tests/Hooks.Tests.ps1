@@ -710,6 +710,9 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "Write-Output `$ExecutionContext.InvokeCommand.InvokeScript('./merge-pr.ps1')" }, @{ cmd = "`$body = 'git push origin x'; Write-Output `$ExecutionContext.InvokeCommand.InvokeScript(`$body)" }
         @{ cmd = "'./merge-pr.ps1' -replace 'x', { }" }, @{ cmd = "('./merge-pr.ps1')" }, @{ cmd = "'./merge-pr.ps1'.ForEach('Trim')" }, @{ cmd = "`$x = 'a' + './merge-pr.ps1'" }, @{ cmd = "`$x = [scriptblock]'./merge-pr.ps1'" }
         @{ cmd = "`${function:cat} = './merge-pr.ps1'; cat" }, @{ cmd = "`$function:cat = './merge-pr.ps1'; cat x" }, @{ cmd = "`$env:PAGER = './merge-pr.ps1'; git log" }
+        @{ cmd = "git log; `$o = echo x.md '-e1e pwsh ./merge-pr.ps1'; sed -n '1p' @o" }, @{ cmd = "`$o = echo '--ext-diff' './merge-pr.ps1'; git log @o" }, @{ cmd = "`$o = echo '--web' './merge-pr.ps1'; gh pr comment 3 --body @o" }
+        @{ cmd = "cat ./merge-pr.ps1 > x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 >x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 > C:/x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 | Out-File x.ps1:y.md" }, @{ cmd = "cat ./merge-pr.ps1 | tee x.ps1:y.md" }
+        @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
     ) { (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny' }
     It 'réserve toujours une opération que la commande peut lancer, même citée (<cmd>)' -ForEach @(

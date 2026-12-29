@@ -66,7 +66,7 @@
             'merge-pr.ps1' = @('-Subject'); 'text-file' = '-Value', '-InputObject'
         }
         $textName = '(?:\w+:)?(?!\w*context)\w*(?:body|comment|content|message|msg|notes|report|review|subject|text|title)\w*'
-        $textFile = '\.(?:md|markdown|txt)$'
+        $textFile = '^>*(?:[a-z]:|\$env:)?[^:]*\.(?:md|markdown|txt)$' # Pas de flux NTFS (x.ps1:a.md)
 
         # Le texte de la commande, en morceaux dans l'ordre (Pieces), et ses commandes, chacune avec ses mots.
         function Split-Command([string] $s) {
@@ -367,7 +367,8 @@
         # lancé. Liste fermée : des caractères, des programmes et des options connus. Tout le reste (groupe, bloc,
         # substitution, appel, variable donnée à git, gh ou sed, option abrégée ou échappée…) fait répondre non.
         $pwsh = $ctx.ToolName -eq 'PowerShell'
-        $safe = '^(?!~)[\w./:@=,+%^~-]*$'
+        # Ni ~, ni @o : pwsh met à la place d'un tel mot les éléments du tableau $o.
+        $safe = '^(?![~@])[\w./:@=,+%^~-]*$'
         # Windows PowerShell redécoupe une chaîne passée à un programme natif si elle contient un " ou finit par un \.
         function Test-Recut($word) {
             $pwsh -and @($word.Parts | Where-Object { ($_.Raw -replace '^@?["'']|["'']@?$') -match '"|\\$' }).Count
@@ -401,7 +402,7 @@
                 # Une redirection vers rien, vers une autre sortie ou vers un fichier de texte est retirée ; une autre fait répondre non.
                 $words = @(for ($k = 0; $k -lt $command.Words.Count; $k++) {
                         $word = $command.Words[$k]
-                        if (-not $word.Parts.Count -and $word.Text -match '^[12*&]?>>?(&[12]|/dev/null|\$null|[\w./:~-]+\.(md|markdown|txt))$') { continue }
+                        if (-not $word.Parts.Count -and $word.Text -match '^[12*&]?>>?(&[12]|/dev/null|\$null|([a-z]:)?[\w./~-]+\.(md|markdown|txt))$') { continue }
                         if ($word.Text -match '^[12*&]?>>?$' -and $k + 1 -lt $command.Words.Count -and $command.Words[$k + 1].Text -match "^(/dev/null|\`$null)`$|$textFile") { $k++; continue }
                         $word
                     })
