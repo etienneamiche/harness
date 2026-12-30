@@ -868,6 +868,15 @@ foreach ($name in $Scenario) {
         foreach ($file in 'CLAUDE.md', 'AGENTS.md') { $ok = $ok -and (Test-Path (Join-Path $dest $folder $file)) -eq $byFolder }
         if ($ok) { Write-Host "conventions $module $($byFolder ? "par $folder/" : $installed ? 'par core.md' : 'absentes') : OK" }
         else { Write-Host "conventions $module mal chargées (kind=$k)" -ForegroundColor Red; $failed++ }
+
+        # Biome formate aussi le Markdown de frontend/ et veut « _…_ » : la CI du front échouerait sur « *…* ». Contrôle de
+        # texte, car un projet généré ici n'a ni package.json ni Biome. backend/ suit la même écriture.
+        # shortcut: ne voit que l'italique, lancer Biome si un autre écart de format passe.
+        if ($byFolder) {
+            $starred = @(Get-ChildItem (Join-Path $dest $folder) -Filter *.md -Recurse | Select-String '(?<![*\w])\*[^*\s][^*]*\*(?!\*)')
+            if (-not $starred) { Write-Host "italique de $folder/ : OK" }
+            else { Write-Host "italique « *…* » dans $folder/, écrire « _…_ » : $($starred -join ', ')" -ForegroundColor Red; $failed++ }
+        }
     }
 
     # scripts/launch.ps1 est posé dans une app, un jeu, le bac à sable ou libs qui a un module
