@@ -996,6 +996,55 @@ Describe 'destructive-guard' {
     It 'ne s''applique pas en profil minimal' {
         (Invoke-Hook -Data (Bash 'rm -rf build') -Env @{ HARNESS_HOOK_PROFILE = 'minimal' }).Decision | Should -Be 'allow'
     }
+    Context 'dossier temporaire de la session' {
+        BeforeAll {
+            $script:ScratchHome = Join-Path ([IO.Path]::GetTempPath()) "harness-scratch-$([guid]::NewGuid())"
+            $script:Scratch = Join-Path $script:ScratchHome 'scratchpad'
+            foreach ($dir in 'copie/src', 'deux mots', 'interne/node_modules', 'interne/vrai', 'externe/node_modules', 'voisin/node_modules', '../ailleurs') { New-Item -ItemType Directory -Force (Join-Path $script:Scratch $dir) | Out-Null }
+            Set-Content (Join-Path $script:Scratch 'copie/src/a.txt') 'x'
+            $script:Links = [ordered]@{ 'lien' = '../ailleurs'; 'externe/node_modules/x' = '../ailleurs'; 'interne/node_modules/x' = 'interne/vrai'; 'voisin/node_modules/x' = 'copie'; 'rebond' = 'lien' }
+            foreach ($link in $script:Links.Keys) {
+                New-Item -ItemType ($IsWindows ? 'Junction' : 'SymbolicLink') -Path (Join-Path $script:Scratch $link) -Target ([IO.Path]::GetFullPath((Join-Path $script:Scratch $script:Links[$link]))) | Out-Null
+            }
+            # {s} : le dossier temporaire de la session, {h} : son parent, avec des / ; {b} : le même que {s}, écrit par Git Bash.
+            function Invoke-Delete([string] $Tool, [string] $Command, [string] $ScratchDir = $script:Scratch) {
+                $s = $script:Scratch.Replace('\', '/')
+                $text = $Command.Replace('{s}', $s).Replace('{h}', $script:ScratchHome.Replace('\', '/')).Replace('{b}', ($s -replace '^([A-Za-z]):', '/$1'))
+                $data = Tool $Tool @{ command = $text }
+                if ($ScratchDir) { $data.scratchpad_dir = $ScratchDir }
+                (Invoke-Hook -Data $data).Decision
+            }
+        }
+        AfterAll {
+            # Les liens d'abord, du dernier au premier : rebond pointe sur lien, et Linux ne supprime pas ainsi un lien cassé.
+            foreach ($link in @($script:Links.Keys)[-1..-$script:Links.Count]) { [IO.Directory]::Delete((Join-Path $script:Scratch $link)) }
+            [IO.Directory]::Delete($script:ScratchHome, $true)
+        }
+        It 'permet d''emblée une suppression simple (<tool> : <cmd>)' -ForEach @(
+            @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie' }, @{ tool = 'Bash'; cmd = 'rm -rf "{s}/deux mots" {s}/absent' }, @{ tool = 'Bash'; cmd = 'rm -rf {b}/copie' }
+            @{ tool = 'Bash'; cmd = "D='{s}/copie'`nrm -rf `"`$D/src`" && rm -f `"`${D}/x.txt`"" }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/interne' }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item -Recurse -Force {s}/copie' }, @{ tool = 'PowerShell'; cmd = "Remove-Item -LiteralPath '{s}/copie', '{s}/deux mots' -Recurse -Force -ErrorAction SilentlyContinue" }
+            @{ tool = 'PowerShell'; cmd = "`$d = '{s}'; Remove-Item `$d/copie, `"`$d/deux mots`" -Recurse -Confirm:`$false" }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/interne -Recurse -Force' }
+        ) { Invoke-Delete $tool $cmd | Should -Be 'allow' }
+        It 'refuse toujours au premier essai (<tool> : <cmd>)' -ForEach @(
+            @{ tool = 'Bash'; cmd = 'rm -rf {s}' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/.' }, @{ tool = 'Bash'; cmd = 'rm -rf {h}' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}-autre/x' }
+            @{ tool = 'Bash'; cmd = 'rm -rf {s}/../ailleurs' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie/../copie' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/*' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie/*' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/{copie,..}' }
+            @{ tool = 'Bash'; cmd = 'rm -rf copie' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie build' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie; git reset --hard' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie && ls' }
+            @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie | sh' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie & rm -rf build' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/$(pwd)' }, @{ tool = 'Bash'; cmd = 'rm -rf "{s}/$X"' }
+            @{ tool = 'Bash'; cmd = "d='{s}/copie'; rm -rf `"`$D/x`"" }, @{ tool = 'Bash'; cmd = "D='{s}/copie /'; rm -rf `$D" }, @{ tool = 'Bash'; cmd = "D=`"`$(pwd)`"; rm -rf `"`$D/x`"" }, @{ tool = 'Bash'; cmd = "_='{s}/copie'; rm -rf `"`$_`"" }
+            @{ tool = 'Bash'; cmd = "rm -rf '{s}/copie'/../../ailleurs" }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/lien' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/lien/x' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/externe' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/rebond' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/voisin' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/voisin {s}/copie' }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item {s} -Recurse -Force' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/* -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/../ailleurs -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie, ./build -Recurse' }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item $env:TEMP/x -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item "$d/copie" -Recurse' }, @{ tool = 'PowerShell'; cmd = "Remove-Item `$d/copie -Recurse; `$d = '{s}'" }
+            @{ tool = 'PowerShell'; cmd = "`$HOME = '{s}/copie'; Remove-Item `$HOME -Recurse" }, @{ tool = 'PowerShell'; cmd = "`$d = Join-Path '{s}' 'copie'; Remove-Item `$d -Recurse" }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie -Recurse -ErrorAction $(git reset --hard)' }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie -Recurse; Remove-Item build -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Get-ChildItem {s} | Remove-Item -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie -Recurse; docker volume prune' }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/externe -Recurse -Force' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/voisin -Recurse -Force' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/lien/x -Recurse -Force' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item "{s}/$(git reset --hard)" -Recurse' }
+        ) { Invoke-Delete $tool $cmd | Should -Be 'deny' }
+        It 'refuse quand Claude Code ne donne pas ce dossier, ou en donne un autre' {
+            Invoke-Delete 'Bash' 'rm -rf {s}/copie' '' | Should -Be 'deny'
+            Invoke-Delete 'Bash' 'rm -rf {s}/copie/src' (Join-Path $script:ScratchHome 'ailleurs') | Should -Be 'deny'
+            Invoke-Delete 'Bash' 'rm -rf {h}/ailleurs/x' $script:ScratchHome | Should -Be 'deny'
+        }
+    }
 }
 
 Describe 'config-protection' {
