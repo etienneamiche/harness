@@ -1,0 +1,10 @@
+{%- set folders = folder_modules.items() | selectattr(1, 'equalto', module) | map('first') | list -%}
+---
+trigger: {{ 'glob' if folders else 'always_on' }}
+description: Conventions du module {{ module }}
+{%- if folders %}
+globs: "{{ folders[0] }}/**"
+{%- endif %}
+---
+
+@[Conventions {{ module }}](../../.harness/modules/{{ module }}/conventions.md)

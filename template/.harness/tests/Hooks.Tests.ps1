@@ -1053,6 +1053,7 @@ Describe 'config-protection' {
         @{ path = '.harness/hooks/rules/git-guard.ps1' }, @{ path = '.claude/settings.json' },
         @{ path = '.claude/settings.local.json' }, @{ path = '../.claude/settings.json' },
         @{ path = '.claude/agents/dev.md' }, @{ path = '.github/workflows/ci.yml' }, @{ path = '.gitignore' }, @{ path = 'CLAUDE.md' },
+        @{ path = 'opencode.json' }, @{ path = '.agents/skills.json' }, @{ path = '.agents/rules/harness.md' },
         @{ path = 'backend/Directory.Build.props' }, @{ path = 'dotnet/Directory.Build.props' }, @{ path = 'frontend/tsconfig.app.json' }, @{ path = 'backend/pyrightconfig.json' }, @{ path = 'backend/ruff.toml' }
     ) { (Invoke-Hook -Data (Tool 'Edit' @{ file_path = (Join-Path $script:Root $path); old_string = 'a'; new_string = 'b' })).Decision | Should -Be 'deny' }
     It 'protège <folder>/CLAUDE.md, pas <folder>/AGENTS.md' -AllowNullOrEmptyForEach -ForEach $FolderModules {
@@ -1434,7 +1435,7 @@ Describe 'règles d''information' {
         $r.Decision | Should -Be 'context'
         $r.Reason | Should -Match 'docs/'
     }
-    It 'doc-sprawl ignore docs/, README et l''AGENTS.md d''un dossier (<path>)' -ForEach @(@{ path = 'docs/guide.md' }, @{ path = 'README.md' }, @{ path = 'frontend/AGENTS.md' }) {
+    It 'doc-sprawl ignore docs/, README et l''AGENTS.md d''un dossier (<path>)' -ForEach @(@{ path = 'docs/guide.md' }, @{ path = 'README.md' }, @{ path = 'frontend/AGENTS.md' }, @{ path = '.agents/rules/harness.md' }) {
         (Invoke-Hook -EventName 'PostToolUse' -Data (Tool 'Write' @{ file_path = (Join-Path $script:Root $path); content = 'x' })).Decision | Should -Be 'allow'
     }
     It 'doc-sprawl ignore à la racine les fichiers de project-ideas (<path>)' -Skip:(-not $IsRoot) -ForEach @(@{ path = 'project-ideas/IDEAS.md' }, @{ path = 'project-ideas/ideas/0007-carnet.md' }) {
@@ -2271,6 +2272,64 @@ Describe 'doctor : conventions chargées par <folder>/' -AllowNullOrEmptyForEach
         }
         $pattern = $Expected.Replace('MODULE', $module).Replace('FOLDER', $folder)
         $out -replace '\s+' | Should -Match ("imports$pattern" -replace '\\s\+|\s')
+    }
+}
+
+# OpenCode et Antigravity : des renvois vers les mêmes conventions, jamais de copie. Aucun de ces outils ne tourne ici :
+# ces tests suivent leurs documentations (2026-12-30).
+Describe 'conventions pour les autres outils' {
+    BeforeAll {
+        # Ce qui ferait ignorer ou tronquer une règle par Antigravity, ou une convention par OpenCode.
+        function Get-ToolProblem([string] $Dir) {
+            $config = Get-Content (Join-Path $Dir 'opencode.json') -Raw | ConvertFrom-Json
+            foreach ($file in $config.instructions) { if (-not (Test-Path (Join-Path $Dir $file) -PathType Leaf)) { "opencode.json : $file absent" } }
+            $skills = Get-Content (Join-Path $Dir '.agents' 'skills.json') -Raw | ConvertFrom-Json
+            foreach ($entry in $skills.entries) { if (-not (Test-Path (Join-Path $Dir $entry.path '*' 'SKILL.md'))) { "skills.json : aucun skill dans $($entry.path)" } }
+            foreach ($rule in Get-ChildItem (Join-Path $Dir '.agents' 'rules') -Filter '*.md') {
+                $text = Get-Content $rule.FullName -Raw
+                if ($text -notmatch '\A---\r?\ntrigger: (always_on|glob)\r?\ndescription: \S.*\r?\n(globs: "\S+"\r?\n)?---\r?\n' -or ($Matches[1] -eq 'glob') -ne [bool] $Matches[2]) { "$($rule.Name) : en-tête invalide" }
+                $size = $rule.Length
+                $links = [regex]::Matches($text, '@\[[^\]]+\]\(([^)]+)\)')
+                if (-not $links.Count) { "$($rule.Name) : aucun renvoi" }
+                foreach ($link in $links) {
+                    $target = Join-Path $rule.DirectoryName $link.Groups[1].Value
+                    if (Test-Path $target -PathType Leaf) { $size += (Get-Item $target).Length } else { "$($rule.Name) : $($link.Groups[1].Value) absent" }
+                }
+                if ($size -ge 24000) { "$($rule.Name) : $size octets, tronquée à 24000" }
+            }
+        }
+        function Copy-ToolFiles {
+            $copy = Join-Path $TestDrive "tools-$([guid]::NewGuid())"
+            New-Item -ItemType Directory $copy | Out-Null
+            foreach ($item in '.harness', '.claude', '.agents', 'opencode.json') { Copy-Item (Join-Path $script:Root $item) $copy -Recurse }
+            $copy
+        }
+    }
+    It 'les fichiers livrés sont valides et sous la limite' { Get-ToolProblem $script:Root | Should -BeNullOrEmpty }
+    It 'chaque module est chargé : toujours, ou par son dossier' {
+        $config = Get-Content (Join-Path $script:Root '.harness' 'harness.json') -Raw | ConvertFrom-Json -AsHashtable
+        $opencode = (Get-Content (Join-Path $script:Root 'opencode.json') -Raw | ConvertFrom-Json).instructions
+        $opencode | Should -Contain '.harness/conventions/core.md'
+        $opencode | Should -Contain '.harness/conventions/conventions.md'
+        $common = Get-Content (Join-Path $script:Root '.agents' 'rules' 'harness.md') -Raw
+        $common | Should -Match 'trigger: always_on'
+        foreach ($file in 'core.md', 'conventions.md') { $common | Should -Match ([regex]::Escape("(../../.harness/conventions/$file)")) }
+        foreach ($module in (Get-ChildItem (Join-Path $script:Root '.harness' 'modules') -Directory -ErrorAction SilentlyContinue).Name) {
+            $folder = $config.folderModules.Keys | Where-Object { $config.folderModules[$_] -eq $module }
+            $rule = Get-Content (Join-Path $script:Root '.agents' 'rules' "$module.md") -Raw
+            $rule | Should -Match ([regex]::Escape("(../../.harness/modules/$module/conventions.md)"))
+            $rule | Should -Match ($folder ? "trigger: glob[\s\S]*globs: `"$folder/\*\*`"" : 'trigger: always_on')
+            ($opencode -contains ".harness/modules/$module/conventions.md") | Should -Be (-not $folder)
+        }
+    }
+    It 'signale <Label>' -ForEach @(
+        @{ Label = 'une règle trop longue, inclusions comprises'; Expected = 'harness.md : \d+ octets'; Break = { Add-Content (Join-Path $args[0] '.harness/conventions/core.md') ('x' * 24000) } }
+        @{ Label = 'une règle sans en-tête'; Expected = 'harness.md : en-tête invalide'; Break = { Set-Content (Join-Path $args[0] '.agents/rules/harness.md') '@[x](../../.harness/conventions/core.md)' } }
+        @{ Label = 'une convention absente'; Expected = 'opencode.json : .harness/conventions/core.md absent'; Break = { Remove-Item (Join-Path $args[0] '.harness/conventions/core.md') } }
+    ) {
+        $copy = Copy-ToolFiles
+        & $Break $copy
+        (Get-ToolProblem $copy) -join "`n" | Should -Match $Expected
     }
 }
 

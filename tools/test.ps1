@@ -748,6 +748,12 @@ function Test-Migration([string] $Dir) {
     $ownAgents = Join-Path $project 'backend' 'AGENTS.md'
     New-Item -ItemType Directory -Force (Split-Path $ownAgents) | Out-Null
     [IO.File]::WriteAllText($ownAgents, "# Mon back`n")
+    # Un opencode.json et un .agents/skills.json au projet : la mise à jour doit les signaler en conflit.
+    $ownConfig = Join-Path $project 'opencode.json'
+    [IO.File]::WriteAllText($ownConfig, "{`n  `"model`": `"essai/projet`"`n}`n")
+    $ownSkills = Join-Path $project '.agents' 'skills.json'
+    New-Item -ItemType Directory -Force (Split-Path $ownSkills) | Out-Null
+    [IO.File]::WriteAllText($ownSkills, "{ `"entries`": [] }`n")
     # Un fichier du harness effacé à la main avant la mise à jour : le doctor doit encore le réclamer après.
     $deleted = '.harness/tools/board.ps1'
     Remove-Item -LiteralPath (Join-Path $project $deleted)
@@ -763,13 +769,18 @@ function Test-Migration([string] $Dir) {
         if ([IO.File]::ReadAllText($ownAgents) -cne "# Mon back`n") { 'backend/AGENTS.md du projet écrasé' }
         foreach ($file in 'backend/CLAUDE.md', 'frontend/CLAUDE.md', 'frontend/AGENTS.md') { if (-not (Test-Path (Join-Path $project $file))) { "$file absent" } }
         if (Test-Path (Join-Path $project '.harness' 'agents')) { '.harness/agents est resté' }
-        if (git -C $project diff --name-only --diff-filter=U) { 'conflits' }
+        if ((git -C $project diff --name-only --diff-filter=U) -join ' ' -cne '.agents/skills.json opencode.json') { 'conflits : opencode.json et .agents/skills.json du projet attendus, et eux seuls' }
+        if (-not [IO.File]::ReadAllText($ownConfig).Contains('essai/projet')) { 'opencode.json du projet écrasé' }
     )
     $doctor = Join-Path $project '.harness' 'tools' 'doctor.ps1'
     $out = pwsh -NoProfile -File $doctor -Offline | Out-String
-    if ($out -notmatch "absents : $([regex]::Escape($deleted)) \(") { $problems += "le doctor doit réclamer $deleted, et lui seul : $out" }
-    if (($out -replace '\s+') -notmatch 'importsFAILconventionsdotnetjamaischargées') { $problems += "le doctor doit réclamer l'import de backend/AGENTS.md : $out" }
+    # Sans blancs : le tableau du doctor coupe ses lignes à la largeur de la console, au milieu d'un mot.
+    $flat = $out -replace '\s+'
+    if ($flat -notmatch "absents:$([regex]::Escape(($deleted -replace '\s+')))\(") { $problems += "le doctor doit réclamer $deleted, et lui seul : $out" }
+    if ($flat -notmatch 'modifiés:\.agents/skills\.json,opencode\.json') { $problems += "le doctor doit signaler les conflits : $out" }
+    if ($flat -notmatch 'importsFAILconventionsdotnetjamaischargées') { $problems += "le doctor doit réclamer l'import de backend/AGENTS.md : $out" }
     [IO.File]::AppendAllText($ownAgents, "`n@../.harness/modules/dotnet/conventions.md`n")
+    git -C $project checkout -q --theirs -- opencode.json .agents/skills.json
     # Remis en place, plus rien ne manque : la mise à jour n'a pas laissé d'entrée d'un fichier retiré du harness.
     Copy-Item -LiteralPath (Join-Path $source 'template' $deleted) -Destination (Join-Path $project $deleted)
     $out = pwsh -NoProfile -File $doctor -Offline | Out-String

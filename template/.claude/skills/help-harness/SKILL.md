@@ -28,6 +28,7 @@ Ce tableau dit où lire, pas quoi répondre. Pour toute question, ouvrir le fich
 | Subagents | `.claude/agents/<agent>.md` (modèle déclaré) et `allowedAgents` |
 | Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks` et leurs `roots`, `launch` pour `scripts/launch.ps1`, `structural`) |
 | Conventions | `AGENTS.md` (au projet) importe `.harness/conventions/core.md`, qui importe les conventions communes et celles des modules. Dans une app, un jeu ou un bac à sable, celles de `react` et de `dotnet` se chargent par `frontend/` et `backend/` (`folderModules` de `harness.json`) : `<dossier>/CLAUDE.md` importe `<dossier>/AGENTS.md`, au projet, qui les importe |
+| Autres outils | `opencode.json` (OpenCode) et `.agents/` (Antigravity) : des renvois vers les mêmes conventions et skills |
 | Hook Git | `.harness/githooks/pre-commit` (noms de fichiers secrets, chiffrement des `*.sops.yaml`, gitleaks), branché par `core.hooksPath` |
 | Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `open-version-pr`, `board`, `upstream-diff` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |
 

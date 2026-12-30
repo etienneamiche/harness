@@ -53,6 +53,9 @@ pwsh -NoProfile -File .harness/tools/doctor.ps1           # vérifier le résult
 
 ```
 CLAUDE.md                    @AGENTS.md
+opencode.json                OpenCode : conventions à charger (il lit .claude/skills/ seul)
+.agents/skills.json          Antigravity : renvoi vers .claude/skills/
+.agents/rules/               Antigravity : renvois vers les conventions communes (toujours) et vers celles de chaque module (à la lecture de son dossier, s'il en a un)
 AGENTS.md                    au projet (jamais écrasé), importe .harness/conventions/core.md
 ARCHITECTURE.md              au projet (jamais écrasé)
 frontend/, backend/          dans une app, selon ses modules : CLAUDE.md (@AGENTS.md) et AGENTS.md, au projet (jamais écrasé), qui importe les conventions du module
@@ -212,4 +215,15 @@ Copier ajoute, renomme et supprime seul les fichiers du harness. Une migration s
 
 Sur chaque PR et sur `main`, [`checks.yml`](.github/workflows/checks.yml) de ce dépôt rejoue ces scénarios sur Linux, deux d'entre eux sur Windows, puis les tests de `template-react` et `template-dotnet` avec le harness de la PR. À ne pas confondre avec le `checks.yml` que le harness pose dans un projet.
 
-Versions : semver, tags `vX.Y.Z` sur `main`, notes dans [CHANGELOG.md](CHANGELOG.md).
+## Quand lancer quels tests
+
+- **La suite complète, `tools/test.ps1` (~40 min)** : seulement si la PR touche les hooks, leurs règles ou les questions Copier, une fois, par l'auteur. Sinon, les seuls tests concernés. `auditor` ne la relance pas.
+- **Une règle de hook se teste aussi sous Linux** avant d'ouvrir la PR : l'image Docker du SDK .NET contient `pwsh`.
+- **À l'installation du harness dans un dépôt** : `doctor.ps1` sans `-Deep`. Les autotests sont déjà passés avant la version.
+- **Lire la dernière ligne de `tools/test.ps1` et son code de sortie**, pas les comptes d'autotests.
+- **Un faux secret de test s'assemble à l'exécution**, jamais en littéral : gitleaks refuserait le commit des projets générés.
+- **Un essai réel ciblé** (installer dans un vrai dépôt) trouve ce que la suite ne voit pas.
+
+## Versions
+
+Semver, tags `vX.Y.Z` sur `main`, notes dans [CHANGELOG.md](CHANGELOG.md).
