@@ -835,6 +835,12 @@ foreach ($name in $Scenario) {
         if (-not (Get-ChildItem (Split-Path $foreign))) { Remove-Item (Split-Path $foreign) }
     }
 
+    # Les autotests lisent ces réglages et sautent ceux qui manquent : leur perte ne se verrait pas dans le doctor.
+    $isApp = $k -in 'app', 'game', 'sandbox'
+    $rules = Get-Content (Join-Path $dest '.harness' 'harness.json') -Raw | ConvertFrom-Json
+    if ($rules.requireIssueRef -eq $isApp -and ('main' -in $rules.protectedBranches) -eq ($isApp -or $k -eq 'infra')) { Write-Host 'protection de main et numéro d''issue : OK' }
+    else { Write-Host "protection de main ou numéro d'issue mal réglés (kind=$k)" -ForegroundColor Red; $failed++ }
+
     # Le modèle de PR demande l'issue liée, sauf dans le dépôt d'idées, qui n'en a pas.
     $linked = (Get-Content (Join-Path $dest '.github' 'pull_request_template.md') -Raw).StartsWith('Closes #')
     if ($linked -eq ($k -ne 'ideas')) { Write-Host 'modèle de PR : OK' }

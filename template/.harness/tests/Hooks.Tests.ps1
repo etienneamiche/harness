@@ -5,9 +5,9 @@
 # Lancés par `.harness/tools/doctor.ps1 -Deep` et par la CI du harness.
 
 BeforeDiscovery {
-    # Certains tests dépendent du type de dépôt (gitflow ou non) : on lit sa config.
+    # Certains tests dépendent du type de dépôt : on lit sa config.
     $cfg = Get-Content (Join-Path $PSScriptRoot '..' 'harness.json') -Raw | ConvertFrom-Json
-    $Gitflow = [bool] $cfg.requireIssueRef
+    $RequiresIssueRef = [bool] $cfg.requireIssueRef
     $IsRoot = $cfg.kind -eq 'root'
     $HasReact = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'react')
     $HasDotnet = Test-Path (Join-Path $PSScriptRoot '..' 'modules' 'dotnet')
@@ -117,12 +117,12 @@ Describe 'git-guard' {
     It 'refuse un commit depuis la session principale' { (Invoke-Hook -Data (Bash 'git commit -m "feat: x (#1)"')).Decision | Should -Be 'deny' }
     It 'refuse un commit depuis dev' { (Invoke-Hook -Data (Bash 'git commit -m "feat: x (#1)"' 'dev')).Decision | Should -Be 'deny' }
     It 'accepte un commit de git-ops avec numéro d''issue' { (Invoke-Hook -Data (Bash 'git commit -m "feat(api): export (#12)"' 'git-ops')).Decision | Should -Be 'allow' }
-    It 'refuse un commit sans numéro d''issue' -Skip:(-not $Gitflow) { (Invoke-Hook -Data (Bash 'git commit -m "feat: export"' 'git-ops')).Decision | Should -Be 'deny' }
-    It 'refuse un commit sans -m' -Skip:(-not $Gitflow) { (Invoke-Hook -Data (Bash 'git commit' 'git-ops')).Decision | Should -Be 'deny' }
+    It 'refuse un commit sans numéro d''issue' -Skip:(-not $RequiresIssueRef) { (Invoke-Hook -Data (Bash 'git commit -m "feat: export"' 'git-ops')).Decision | Should -Be 'deny' }
+    It 'refuse un commit sans -m' -Skip:(-not $RequiresIssueRef) { (Invoke-Hook -Data (Bash 'git commit' 'git-ops')).Decision | Should -Be 'deny' }
     It 'accepte un message passé par heredoc (-F -)' {
         (Invoke-Hook -Data (Bash "git commit -F - <<'EOF'`ndocs: essai (#1)`n`nCorps du message.`nEOF" 'git-ops')).Decision | Should -Be 'allow'
     }
-    It 'vérifie le message lu dans un fichier (-F <fichier>)' -Skip:(-not $Gitflow) {
+    It 'vérifie le message lu dans un fichier (-F <fichier>)' -Skip:(-not $RequiresIssueRef) {
         $file = Join-Path ([IO.Path]::GetTempPath()) "msg-$([guid]::NewGuid()).txt"
         Set-Content $file 'docs: sans numéro'
         try { (Invoke-Hook -Data (Bash "git commit -F $file" 'git-ops')).Decision | Should -Be 'deny' }
@@ -139,8 +139,8 @@ Describe 'git-guard' {
         @{ cmd = 'git push --force origin feature/1-x' }, @{ cmd = 'git push -f origin feature/1-x' },
         @{ cmd = 'git push --force-with-lease' }, @{ cmd = 'git push origin +feature/1-x' }
     ) { (Invoke-Hook -Data (Bash $cmd 'git-ops')).Decision | Should -Be 'deny' }
-    It 'refuse le push direct sur main' -Skip:(-not $Gitflow) { (Invoke-Hook -Data (Bash 'git push origin main' 'git-ops')).Decision | Should -Be 'deny' }
-    It 'refuse le push direct sur develop' -Skip:(-not $Gitflow) { (Invoke-Hook -Data (Bash 'git push origin HEAD:develop' 'git-ops')).Decision | Should -Be 'deny' }
+    It 'refuse le push direct sur main' -Skip:(-not $RequiresIssueRef) { (Invoke-Hook -Data (Bash 'git push origin main' 'git-ops')).Decision | Should -Be 'deny' }
+    It 'refuse le push direct sur develop' -Skip:(-not $RequiresIssueRef) { (Invoke-Hook -Data (Bash 'git push origin HEAD:develop' 'git-ops')).Decision | Should -Be 'deny' }
     It 'refuse git merge hors git-ops' { (Invoke-Hook -Data (Bash 'git merge origin/develop')).Decision | Should -Be 'deny' }
     It 'laisse les lectures git merge-base et merge-tree à la session (<cmd>)' -ForEach @(
         @{ cmd = 'git merge-base --is-ancestor v0.1.0 origin/develop' }
@@ -596,7 +596,7 @@ Describe 'git-guard : le texte d''un message n''est pas une option' {
 }
 
 Describe 'git-guard : contournements connus' {
-    It 'voit un git push derrière les options globales de git (<cmd>)' -Skip:(-not $Gitflow) -ForEach @(
+    It 'voit un git push derrière les options globales de git (<cmd>)' -Skip:(-not $RequiresIssueRef) -ForEach @(
         @{ cmd = 'git -C ../autre push origin main' }, @{ cmd = 'git -c core.hooksPath=/dev/null push origin develop' },
         @{ cmd = 'git --no-pager --git-dir=.git push origin main' }
     ) { (Invoke-Hook -Data (Bash $cmd 'git-ops')).Decision | Should -Be 'deny' }
@@ -871,7 +871,7 @@ Describe 'merge-pr.ps1' {
     It 'refuse une PR fermée' { Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->") -State 'MERGED'; (Invoke-MergePr $script:Ok).Code | Should -Be 1 }
     It 'exige -Subject en squash' { Approve; (Invoke-MergePr @('-Pr', '7')).Output | Should -Match 'Subject' }
     It 'exige un -Subject en Conventional Commits avec numéro d''issue' { Approve; (Invoke-MergePr @('-Pr', '7', '-Subject', 'Ajout export')).Code | Should -Be 1 }
-    It 'accepte -Strategy merge sans -Subject, et garde la branche (release, hotfix)' {
+    It 'accepte -Strategy merge sans -Subject, et garde la branche (ancien develop)' {
         Approve
         $r = Invoke-MergePr @('-Pr', '7', '-Strategy', 'merge')
         $r.Code | Should -Be 0

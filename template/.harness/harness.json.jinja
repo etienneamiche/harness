@@ -1,4 +1,4 @@
-{%- set gitflow = kind in ['app', 'game', 'sandbox'] -%}
+{%- set is_app = kind in ['app', 'game', 'sandbox'] -%}
 {
   "kind": "{{ kind }}",
   "profile": "{{ hook_profile }}",
@@ -36,8 +36,9 @@
     "\\bgh\\s+api\\b(?![^;&|]*\\s(-X|--method)(=|\\s*)GET\\b)[^;&|]*\\s(-[fF]|--field|--raw-field|--input)": [],
     "\\bgh\\s+api\\b[^;&|]*\\sgraphql\\b": []
   },
-  "protectedBranches": {{ '["main", "develop"]' if gitflow else ('["main"]' if kind == 'infra' else '[]') }},
-  "requireIssueRef": {{ 'true' if gitflow else 'false' }},
+{#- « develop » : reste protégée dans un dépôt qui ne l'a pas encore supprimée. #}
+  "protectedBranches": {{ '["main", "develop"]' if is_app else ('["main"]' if kind == 'infra' else '[]') }},
+  "requireIssueRef": {{ 'true' if is_app else 'false' }},
 
   "destructivePatterns": [
     "\\brm\\s+-[a-zA-Z]*[rRf]",

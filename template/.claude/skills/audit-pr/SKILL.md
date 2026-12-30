@@ -71,9 +71,9 @@ Résumer en quelques lignes : verdict, constats bloquants et importants (un par 
 
 - **`changes`** : proposer de confier les corrections du code à `dev`, et celles de la PR elle-même (issue à lier, description) à `git-ops`, puis de relancer `/audit-pr` (le verdict ne vaut que pour le commit revu).
 - **`approve`** : proposer la fusion, **sans la lancer avant l'accord de l'utilisateur** :
-  - feature ou fix : squash, avec un `-Subject` en anglais, Conventional Commits, terminé par le numéro de l'issue liée (à défaut, celui de la PR) :
+  - squash, avec un `-Subject` en anglais, Conventional Commits, terminé par le numéro de l'issue liée (à défaut, celui de la PR) :
     `pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <n> -Subject "feat(api): add PDF export for invoices (#42)"`
-  - en gitflow (le dépôt a `develop`), branche `release/*` ou `hotfix/*`, et report de `main` dans `develop` : `-Strategy merge`, sans `-Subject`. Sans gitflow, une release se fusionne en squash, avec un `-Subject`, comme une feature.
+  - seule exception, la PR qui fusionne un ancien `develop` dans `main` : `-Strategy merge`, sans `-Subject`, pour garder l'historique.
   - Une fois l'accord donné, la fusion est confiée à `git-ops` (seul agent autorisé à lancer `merge-pr.ps1`).
   - **Dépôt `homelab`** : ne jamais proposer de fusion par un agent. Fusionner, c'est déployer : l'utilisateur le fait à la main.
 - **Mode essai** : rappeler que rien n'a été publié et indiquer le fichier.

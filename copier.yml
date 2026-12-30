@@ -35,9 +35,9 @@ kind:
   help: Type de dépôt
   default: app
   choices:
-    "Application (gitflow)": app
-    "Jeu (gitflow)": game
-    "Bac à sable de test (gitflow)": sandbox
+    "Application": app
+    "Jeu": game
+    "Bac à sable de test": sandbox
     "Racine services": root
     "Idées de projets": ideas
     "Bibliothèques communes": libs
