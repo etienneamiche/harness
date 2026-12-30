@@ -31,7 +31,7 @@ Un projet est **défini avant d'être créé** : tant que rien n'existe, changer
    **Pas de brouillon, mais le dossier `<app>/` existe et son dépôt est sur GitHub** (`gh repo view <propriétaire>/<app>`) : la création s'est peut-être arrêtée après l'envoi, ses brouillons déjà rangés dans le dépôt. Ne pas relancer `new-project.ps1`. Lire `SPEC.md` et `ROADMAP.md` du projet, dire ce qui est fait et ce qui manque (rien, si tout y est : le dire et s'arrêter), puis reprendre dans cet ordre :
    - l'entrée de `repos.yaml`, sans laquelle les autres scripts refusent le projet : absente, elle se reconstitue **depuis le projet**, dans la forme des autres entrées. L'archi, l'auth, le thème et les ports se lisent dans les `.copier-answers.*.yml` de `frontend/` et de `backend/`, et le port de la base dans `backend/compose.yaml` ; un port ne se choisit jamais. La faire valider, puis contrôler avec `scripts/harness-doctor.ps1`, qui compare les ports ;
    - les labels et le Project : `scripts/github-setup.ps1`, qui ne refait que ce qui manque. Avant les issues, qui ont besoin du label `feature` ;
-   - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien, puis `ROADMAP.md`, où il vient d'écrire leurs numéros, par une PR du projet vers `develop` ;
+   - les issues : `scripts/publish-roadmap.ps1 -Name <app>`, qui ne double rien, puis `ROADMAP.md`, où il vient d'écrire leurs numéros, par une PR du projet ;
    - la publication de `repos.yaml`, puis le statut de l'idée (étape 5).
 
    Un dossier sans dépôt sur GitHub est un essai local (`-Local`) ou un reste : le dire, et demander quoi en faire. Une entrée de `repos.yaml` sans dossier est un projet pas encore cloné : proposer `scripts/pull-all.ps1`.
@@ -122,7 +122,7 @@ pwsh -NoProfile -File scripts/new-project.ps1 -Name <app> -Description "<une phr
 Demander l'accord en disant ce qui va se passer : un dépôt GitHub privé, `<n>` issues et `<n>` versions, puis une issue et une PR dans `services` pour `repos.yaml`, et l'idée qui passe en `lancée`. Après l'accord seulement, relancer sans `-WhatIf`, en arrière-plan : la création prend plusieurs minutes. Le script range les brouillons dans le dépôt, ouvre les issues et écrit leur numéro dans `ROADMAP.md`.
 
 - **Il s'arrête en route** : rapporter l'étape et le message, et suivre ce qu'il conseille. Ne rien supprimer sans accord. Les issues seules se reprennent par `scripts/publish-roadmap.ps1 -Name <app>`, sans doublon.
-- **Contrôler** : les issues et leurs versions (`gh issue list -R <propriétaire>/<app> --limit 100 --json number,title,milestone --jq '.[] | "\(.number) [\(.milestone.title // "aucune")] \(.title)"'`), les numéros dans `ROADMAP.md` sur `develop`, et l'état des contrôles du dépôt.
+- **Contrôler** : les issues et leurs versions (`gh issue list -R <propriétaire>/<app> --limit 100 --json number,title,milestone --jq '.[] | "\(.number) [\(.milestone.title // "aucune")] \(.title)"'`), les numéros dans `ROADMAP.md` sur `main`, et l'état des contrôles du dépôt.
 
 Ensuite :
 1. **`repos.yaml`** a reçu l'entrée du projet : la publier par le circuit de `services` (issue, `/ship`, `/audit-pr`). `services` est public : l'entrée ne contient que le nom, l'archi et les ports.
