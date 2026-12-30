@@ -27,7 +27,7 @@ Le skill ne répare rien sans accord. La plupart des fichiers en cause (`.harnes
 
 Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et son groupe. Le détail du doctor ne suffit pas toujours à trouver la cause : faire alors le contrôle ciblé indiqué. Commencer par les fichiers du harness, car une modification de ces fichiers explique souvent les autres écarts.
 
-**Fichiers du harness** (`manifest.json` comparé aux fichiers de `.harness/`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json`, `CLAUDE.md`, et ceux de `frontend/` et `backend/`)
+**Fichiers du harness** (`manifest.json` comparé aux fichiers de `.harness/`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json`, `.agents/`, `opencode.json`, `CLAUDE.md`, et ceux de `frontend/` et `backend/`)
 - Repère : le dernier commit qui a écrit le manifeste, `git log -1 --format='%h %s' -- .harness/manifest.json`. Le manifeste est écrit à l'installation et à chaque mise à jour du harness.
 - **FAIL, modifiés** : pour chaque fichier, `git status --short -- '<fichier>'` (modification non commitée ?), `git log --oneline -3 -- '<fichier>'` (quel commit, et après le repère ?), puis le diff : `git diff -- '<fichier>'` s'il n'est pas commité, sinon `git diff <repère> -- '<fichier>'`. Résumer ce qui a changé.
   - **Effet** : le garde-fou n'est plus celui de la version installée. Une règle de hook affaiblie laisse passer ce qu'elle devait bloquer. Et la prochaine mise à jour du harness entrera en conflit.
@@ -35,7 +35,7 @@ Pour chaque ligne `WARN` ou `FAIL` : la cause, l'effet concret, la correction et
   - **Modification voulue** (le projet a besoin d'autre chose) : ne pas restaurer. La remonter au harness par une issue `harness-update` (étape 3), pour qu'elle profite à tous les projets. Régénérer le manifeste pour que le doctor repasse au vert, c'est cacher l'écart : seul l'utilisateur en décide, en le sachant.
   - **Mise à jour du harness non finalisée** : le fichier a changé dans un commit de mise à jour (`copier update`, branche `chore/harness-…`) postérieur au repère. Le manifeste n'a pas été régénéré. Correction à la main : `pwsh -NoProfile -File .harness/tools/write-manifest.ps1`.
 - **FAIL, absents** : `git log --oneline -1 -- '<fichier>'` dit s'il a été supprimé dans un commit. Correction à la main : `git restore --source <repère> -- '<fichier>'`.
-- **FAIL, `manifest.json` absent** : `post-install.ps1` n'a jamais tourné. Si `git status --short -- .harness .claude CLAUDE.md` est propre, `pwsh -NoProfile -File .harness/tools/post-install.ps1` est sans risque. Sinon, regarder d'abord ce qui est modifié : le manifeste signerait cet état.
+- **FAIL, `manifest.json` absent** : `post-install.ps1` n'a jamais tourné. Si `git status --short -- .harness .claude .agents opencode.json CLAUDE.md` est propre, `pwsh -NoProfile -File .harness/tools/post-install.ps1` est sans risque. Sinon, regarder d'abord ce qui est modifié : le manifeste signerait cet état.
 - **WARN, fichiers ajoutés** : des fichiers du projet rangés dans un dossier géré par le harness (un skill ou un agent propre au projet). Rien de cassé. Un agent ajouté dans `.claude/agents/` est refusé par `model-guard` tant qu'il n'est pas dans `allowedAgents`. Un fichier oublié se supprime, par l'utilisateur.
 - **Destructeur, à ne pas lancer** : `copier recopy` réapplique tout le template et écrase toutes les modifications locales des fichiers du harness. Ne le citer que si Git ne peut rien restaurer, comme un geste de l'utilisateur, en disant ce qu'il écrase.
 

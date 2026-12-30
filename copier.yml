@@ -1,5 +1,5 @@
 # Template Copier du harness. Voir README.md.
-_min_copier_version: "9.4"
+_min_copier_version: "9.5"
 _subdirectory: template
 _answers_file: .copier-answers.harness.yml
 _templates_suffix: .jinja

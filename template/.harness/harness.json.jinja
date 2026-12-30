@@ -81,6 +81,8 @@
     "^CLAUDE\\.md$",{% for folder in folder_modules %}
     "^{{ folder }}/CLAUDE\\.md$",{% endfor %}
     "^\\.harness/",
+    "^\\.agents/",
+    "^opencode\\.json$",
     "(^|/)\\.claude/settings(\\.local)?\\.json$",
     "^\\.claude/(agents/|skills/)",
     "^\\.github/workflows/",
@@ -146,6 +148,7 @@
     "^ideas/",
     "^_template\\.md$",
     "^\\.claude/",
+    "^\\.agents/",
     "^\\.harness/",
     "^\\.github/"{% if kind == 'root' %},
     "^project-ideas/(IDEAS\\.md$|_template\\.md$|ideas/)"{% endif %}{% if 'infra' in modules %},
