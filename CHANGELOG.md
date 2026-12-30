@@ -11,7 +11,7 @@ Tous les dépôts vivent sur `main` seul, les conventions de stack se chargent p
   - un `opencode.json` ou un fichier de `.agents/` du même nom déjà présent sort en conflit : garder la version du harness, sinon le doctor échoue. Les réglages OpenCode propres au projet vont dans `.opencode/opencode.json`, qu'OpenCode fusionne avec l'autre ;
   - tout le dossier `.agents/` devient protégé et contrôlé par le doctor, y compris les règles et skills que le projet y avait déjà ;
   - à la racine `services`, ajouter `!/.agents/` et `!/opencode.json` à la liste blanche du `.gitignore` ;
-  - reprendre dans `AGENTS.md`, `frontend/AGENTS.md` et `backend/AGENTS.md`, jamais réécrits, la phrase « Si ton outil ne charge pas la ligne `@…` ». Facultatif pour OpenCode et Antigravity ; pour tout autre outil, c'est le seul chemin vers les conventions.
+  - reprendre dans l'`AGENTS.md` de la racine, et dans celui de `frontend/` ou de `backend/` s'il existait déjà, la phrase « Si ton outil ne charge pas la ligne `@…` ». Facultatif pour OpenCode et Antigravity ; pour tout autre outil, c'est le seul chemin vers les conventions.
 - **Règle `memory-guard`** (#213) : écrire dans la mémoire automatique de Claude Code est refusé, sauf `poste-local.md` et `MEMORY.md`, et le refus dit où ranger l'information dans le dépôt. Lire et supprimer une fiche restent permis. Dans un shell, seules les écritures reconnaissables sont vues. **À la mise à jour** : rien à faire ; les fiches existantes restent en place, à trier vers les dépôts.
 - **Donnée manquante** (#197) : les conventions demandent de l'afficher comme inconnue, avec un test, et `auditor` le vérifie. **À la mise à jour** : rien à faire.
 
@@ -20,16 +20,16 @@ Tous les dépôts vivent sur `main` seul, les conventions de stack se chargent p
   - finir la release ou le hotfix en cours, et fusionner ou fermer les PR ouvertes vers `develop` ;
   - sur GitHub, faire de `main` la branche par défaut ;
   - ouvrir une PR de `develop` vers `main`, liée à une issue, puis après `/audit-pr` la fusionner par `merge-pr.ps1 -Pr <n> -Strategy merge` ;
-  - supprimer `develop` sur GitHub.
+  - supprimer `develop` sur GitHub, puis, en local, repasser sur `main` à jour.
 - **Conventions de stack chargées par dossier** (#195) : dans une app, un jeu ou un bac à sable, celles de `react` et de `dotnet` ne sont plus importées par `core.md`. Claude Code les charge quand il lit ou crée un fichier de `frontend/` ou de `backend/`, par deux fichiers nouveaux : `<dossier>/CLAUDE.md`, au harness, et `<dossier>/AGENTS.md`, au projet, où vont aussi les commandes et pièges du dossier. Les autres types de dépôt et les autres modules ne changent pas. Le doctor échoue si ces conventions ne sont chargées par aucun fichier, et avertit si un fichier est importé à la racine et par le dossier. **À la mise à jour** :
   - commiter la mise à jour du harness **avant** celle des briques : Copier refuse de mettre à jour `frontend/` ou `backend/` tant que ces nouveaux fichiers n'y sont pas commités, et `update-project.ps1` s'arrête alors après le harness. Commiter, puis le relancer ;
   - un `frontend/AGENTS.md` ou `backend/AGENTS.md` déjà présent n'est pas écrasé : y ajouter la ligne que le doctor réclame, `@../.harness/modules/<module>/conventions.md` ;
   - un `CLAUDE.md` déjà présent dans l'un de ces dossiers appartient désormais au harness : déplacer d'abord son contenu dans l'`AGENTS.md` du dossier.
 
 ### Corrigé
-- **Lire ou citer une opération réservée** (#57) : `git-guard` ne refuse plus la lecture d'un script réservé, ni un texte qui cite une opération réservée, ni `helm template -f` à la ligne après `gh api`. Les lancer reste réservé. **À la mise à jour** : rien à faire.
+- **Lire ou citer une opération réservée** (#57) : `git-guard` ne refuse plus la lecture simple d'un script réservé, ni la plupart des textes qui citent une opération réservée, ni `helm template -f` à la ligne après `gh api`. Dans le doute, il refuse encore. Les lancer reste réservé. **À la mise à jour** : rien à faire.
 - **`auditor` écrit son commentaire avec l'outil `Write`** (#57), limité à un `.md` ou un `.json` du dossier temporaire du système. **À la mise à jour** : rien à faire.
-- **Propriétés `Key` et `Pem`** (#198) : `secret-guard` ne prend plus pour un fichier de clé une propriété PowerShell, ni un accès à une propriété dans du code qu'une commande écrit. **À la mise à jour** : rien à faire.
+- **Propriétés `Key` et `Pem`** (#198) : `secret-guard` ne prend plus pour un fichier de clé une propriété PowerShell, ni un accès à une propriété dans une commande qui ne fait qu'écrire un fichier de code. **À la mise à jour** : rien à faire.
 - **Suppression dans le dossier temporaire de la session** (#199) : `destructive-guard` laisse passer du premier coup une commande qui ne fait que supprimer des chemins absolus et littéraux sous ce dossier. **À la mise à jour** : rien à faire ; demande Claude Code 2.1.257 ou plus, sinon rien ne change.
 
 ## [0.10.0] - 2026-12-28
