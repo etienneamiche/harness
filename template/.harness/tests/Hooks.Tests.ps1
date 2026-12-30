@@ -840,7 +840,7 @@ Describe 'memory-guard' {
         @{ cmd = 'cat {m}/a.md' }, @{ cmd = 'ls {m} 2>/dev/null' }, @{ cmd = 'rg regle {m} > resultat.txt' }, @{ cmd = 'cat {m}/a.md > docs/a.md 2>&1' }, @{ cmd = "sed -n '1,5p' {m}/a.md" }
         @{ cmd = 'rm {m}/a.md' }, @{ cmd = 'rm -f {m}/a.md 2>/dev/null' }, @{ cmd = 'mv {m}/a.md docs/a.md' }, @{ cmd = 'cp {m}/a.md .' }, @{ cmd = 'tee docs/a.md < {m}/a.md' }
         @{ cmd = 'echo x > {m}/poste-local.md' }, @{ cmd = 'cp poste-local.md {m}/' }, @{ cmd = "sed -i 's/a/b/' {m}/MEMORY.md" }, @{ cmd = '(cd {m} && ls); echo x > a.md' }
-        @{ cmd = "cat > docs/a.md <<'EOF'`necho x > {m}/a.md`nEOF" }, @{ cmd = "echo 'cp a.md {m}/a.md; echo x > {m}/a.md'" }, @{ cmd = 'ls # > {m}/a.md' }, @{ cmd = 'echo x > memory/a.md' }, @{ cmd = 'cp -t' }
+        @{ cmd = "cat > docs/a.md <<'EOF'`necho x > {m}/a.md`nEOF" }, @{ cmd = "echo 'cp a.md {m}/a.md; echo x > {m}/a.md'" }, @{ cmd = "echo 'l'\''ecriture > {m}/a.md'" }, @{ cmd = 'ls # > {m}/a.md' }, @{ cmd = 'echo x > memory/a.md' }, @{ cmd = 'cp -t' }
     ) { (Test-MemoryCommand $cmd).Decision | Should -Be 'allow' }
     It 'laisse lire, supprimer et trier par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = 'Get-Content {m}/a.md > docs/a.md' }, @{ cmd = 'Get-ChildItem {m} 2>$null' }, @{ cmd = 'Remove-Item {m}/a.md -Force' }, @{ cmd = 'Copy-Item {m}/a.md' }, @{ cmd = 'Move-Item {m}/a.md -Destination docs' }

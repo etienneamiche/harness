@@ -39,7 +39,7 @@
         $cmd = $bash ? ($cmd -replace '(?s)((?<!<)<<-?[ \t]*([''"]?)(\w+)\2[^\n]*)\n(.*?\n)??[ \t]*\3[ \t]*(?=\r?\n|$)', '$1') : ($cmd -replace '(?s)@([''"])[ \t]*\r?\n.*?\n\1@', "''")
         $cmd = $cmd -replace "$escape\r?\n", ' '
         $quoted = "'([^']*)'|`"((?:[^`"$escape]|$escape[\s\S])*)`""
-        $token = "(?<=^|\s)#[^\n]*|(?<out>[\d*]?>>?\|?)|(?<in><+)|(?<word>(?:$quoted|$escape\s|[^\s;|&<>()'`"])+)|(?<end>[;|&()\n])"
+        $token = "(?<=^|\s)#[^\n]*|(?<out>[\d*]?>>?\|?)|(?<in><+)|(?<word>(?:$quoted|$escape[\s\S]|[^\s;|&<>()'`"])+)|(?<end>[;|&()\n])"
         # Une commande que cette lecture ne sait pas suivre passe : pas de refus sur une erreur de la garde.
         try {
             $cwd = $ctx.Cwd; $next = ''; $words = [Collections.Generic.List[string]]::new()
