@@ -790,6 +790,70 @@ Describe 'auditor-write' {
     }
 }
 
+# Des entrées de hook seulement : aucune commande n'est exécutée, rien n'est écrit dans une vraie mémoire.
+Describe 'memory-guard' {
+    BeforeAll {
+        # {m} : la mémoire d'un autre projet que celui des tests.
+        $script:Memory = "$HOME/.claude/projects/C--autre-projet/memory".Replace('\', '/')
+        function Test-MemoryCommand([string] $Command, [string] $Tool = 'Bash') {
+            Invoke-Hook -Data (Tool $Tool @{ command = $Command.Replace('{m}', $script:Memory) }) -Env @{ HARNESS_HOOK_PROFILE = 'minimal'; CLAUDE_CONFIG_DIR = $null }
+        }
+        function Test-MemoryFile([string] $Path, [string] $Tool = 'Write', [hashtable] $Env = @{ CLAUDE_CONFIG_DIR = $null }) {
+            $key = $Tool -eq 'NotebookEdit' ? 'notebook_path' : 'file_path'
+            Invoke-Hook -Data (Tool $Tool @{ $key = $Path.Replace('{m}', $script:Memory) }) -Env ($Env + @{ HARNESS_HOOK_PROFILE = 'minimal' })
+        }
+    }
+    It 'refuse une fiche par <tool>, et dit où la ranger' -ForEach @(@{ tool = 'Write' }, @{ tool = 'Edit' }, @{ tool = 'MultiEdit' }, @{ tool = 'NotebookEdit' }) {
+        $r = Test-MemoryFile '{m}/regle.md' $tool
+        $r.Decision | Should -Be 'deny'
+        foreach ($place in 'memory-guard', 'AGENTS\.md', 'conventions du harness', 'ADR', 'issue', 'roadmap', 'poste-local\.md') { $r.Reason | Should -Match $place }
+    }
+    It 'voit le chemin écrit autrement (<path>)' -ForEach @(
+        @{ path = '~/.claude/projects/x/memory/a.md' }, @{ path = '{m}/../../y/memory/a.md' }, @{ path = '{m}/sous-dossier/MEMORY.md' }, @{ path = '{m}/poste-local.md.txt' }
+    ) { (Test-MemoryFile $path).Decision | Should -Be 'deny' }
+    It 'voit les formes de Windows' -Skip:(-not $IsWindows) {
+        $gitBash = '/' + $script:Memory.Substring(0, 1).ToLowerInvariant() + $script:Memory.Substring(2)
+        foreach ($path in $script:Memory.Replace('/', '\'), $script:Memory.ToUpperInvariant(), $gitBash) { (Test-MemoryFile "$path/a.md").Decision | Should -Be 'deny' }
+    }
+    It 'permet <path>' -ForEach @(
+        @{ path = '{m}/poste-local.md' }, @{ path = '{m}/MEMORY.md' }, @{ path = 'memory/a.md' }, @{ path = 'docs/projects/x/memory/a.md' }
+        @{ path = '~/.claude/projects/x/a.md' }, @{ path = '~/.claude/memory/a.md' }, @{ path = '~/.claude/projects/x/memory-old/a.md' }
+    ) { (Test-MemoryFile $path).Decision | Should -Be 'allow' }
+    It 'suit CLAUDE_CONFIG_DIR' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) 'config-claude'
+        $vars = @{ CLAUDE_CONFIG_DIR = $dir }
+        (Test-MemoryFile "$dir/projects/x/memory/a.md" -Env $vars).Decision | Should -Be 'deny'
+        (Test-MemoryFile "$dir/projects/x/memory/MEMORY.md" -Env $vars).Decision | Should -Be 'allow'
+        (Test-MemoryFile '{m}/a.md' -Env $vars).Decision | Should -Be 'allow'
+    }
+    It 'refuse une écriture par Bash (<cmd>)' -ForEach @(
+        @{ cmd = 'echo x > {m}/a.md' }, @{ cmd = 'echo x >>"{m}/a.md" 2>/dev/null' }, @{ cmd = 'echo x > $HOME/.claude/projects/x/memory/a.md' }
+        @{ cmd = "cat > {m}/a.md <<'EOF'`nl'essentiel`nEOF" }, @{ cmd = "cat <<EOF > {m}/a.md`nx`nEOF`nls" }, @{ cmd = 'echo x | tee -a {m}/a.md' }
+        @{ cmd = 'cp notes.md {m}/' }, @{ cmd = 'cp -r notes.md {m}' }, @{ cmd = 'mv notes.md {m}/a.md 2>&1' }, @{ cmd = 'cp -t {m} notes.md' }
+        @{ cmd = "sed -i 's/a/b/' {m}/a.md" }, @{ cmd = 'cd {m} && echo x > a.md' }, @{ cmd = 'if true; then cp a.md {m}/a.md; fi' }
+    ) { (Test-MemoryCommand $cmd).Reason | Should -Match 'mémoire de Claude Code' }
+    It 'refuse une écriture par PowerShell (<cmd>)' -ForEach @(
+        @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
+        @{ cmd = 'Copy-Item notes.md -Destination {m} -Force' }, @{ cmd = 'Move-Item -LiteralPath notes.md {m}/a.md' }, @{ cmd = "@'`nl'essentiel`n'@ | Set-Content {m}/a.md" }
+    ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
+    It 'laisse lire, supprimer et trier par Bash (<cmd>)' -ForEach @(
+        @{ cmd = 'cat {m}/a.md' }, @{ cmd = 'ls {m} 2>/dev/null' }, @{ cmd = 'rg regle {m} > resultat.txt' }, @{ cmd = 'cat {m}/a.md > docs/a.md 2>&1' }, @{ cmd = "sed -n '1,5p' {m}/a.md" }
+        @{ cmd = 'rm {m}/a.md' }, @{ cmd = 'rm -f {m}/a.md 2>/dev/null' }, @{ cmd = 'mv {m}/a.md docs/a.md' }, @{ cmd = 'cp {m}/a.md .' }, @{ cmd = 'tee docs/a.md < {m}/a.md' }
+        @{ cmd = 'echo x > {m}/poste-local.md' }, @{ cmd = 'cp poste-local.md {m}/' }, @{ cmd = "sed -i 's/a/b/' {m}/MEMORY.md" }, @{ cmd = '(cd {m} && ls); echo x > a.md' }
+        @{ cmd = "cat > docs/a.md <<'EOF'`necho x > {m}/a.md`nEOF" }, @{ cmd = "echo 'cp a.md {m}/a.md; echo x > {m}/a.md'" }, @{ cmd = 'ls # > {m}/a.md' }, @{ cmd = 'echo x > memory/a.md' }, @{ cmd = 'cp -t' }
+    ) { (Test-MemoryCommand $cmd).Decision | Should -Be 'allow' }
+    It 'laisse lire, supprimer et trier par PowerShell (<cmd>)' -ForEach @(
+        @{ cmd = 'Get-Content {m}/a.md > docs/a.md' }, @{ cmd = 'Get-ChildItem {m} 2>$null' }, @{ cmd = 'Remove-Item {m}/a.md -Force' }, @{ cmd = 'Copy-Item {m}/a.md' }, @{ cmd = 'Move-Item {m}/a.md -Destination docs' }
+        @{ cmd = "Set-Content docs/a.md '{m}/a.md'" }, @{ cmd = 'Set-Content {m}/MEMORY.md x' }, @{ cmd = "@'`necho x > {m}/a.md`n'@ | Set-Content docs/a.md" }, @{ cmd = 'Set-Content -Path' }
+    ) { (Test-MemoryCommand $cmd 'PowerShell').Decision | Should -Be 'allow' }
+    It 'suit le dossier courant du shell' {
+        foreach ($case in @{ cmd = 'echo x > a.md'; decision = 'deny' }, @{ cmd = 'cat a.md'; decision = 'allow' }) {
+            $raw = @{ hook_event_name = 'PreToolUse'; session_id = $script:SessionId; cwd = $script:Memory } + (Bash $case.cmd) | ConvertTo-Json
+            (Invoke-Hook -Raw $raw -Env @{ CLAUDE_CONFIG_DIR = $null }).Decision | Should -Be $case.decision
+        }
+    }
+}
+
 Describe 'merge-pr.ps1' {
     BeforeAll {
         $script:MergeScript = Join-Path $script:Root '.harness' 'tools' 'merge-pr.ps1'
