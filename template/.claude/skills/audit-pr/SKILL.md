@@ -58,7 +58,7 @@ Revue /audit-pr de la PR #<n> (<url>), passage n° <k>.
 - Issue liée : #<i> (ses critères d'acceptation font partie de la revue) | aucune.
 - Portée : complète | doc | suivi (et pourquoi, en une ligne).
 - Revue précédente : aucune | sur <sha>, verdict <v>. Son texte : <le commentaire précédent>. Portées de toutes les revues précédentes : <complète, doc, suivi…>.
-- Publication : gh pr comment <n> --body-file <fichier> | mode essai : écrire le commentaire dans <chemin>, ne rien publier.
+- Publication : gh pr comment <n> --body-file <fichier> | mode essai : écrire le commentaire dans <chemin d'un .md du dossier temporaire du système>, ne rien publier.
 Suis le guide .claude/skills/audit-pr/references/review-guide.md (portée, méthode, format, marqueur).
 Rends-moi : le verdict, le nombre de constats par gravité, et l'URL du commentaire (ou le chemin du fichier en mode essai).
 ```
