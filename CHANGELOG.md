@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
+## [0.11.1] - 2026-12-30
+
+Le `frontend/AGENTS.md` livré par la 0.11.0 faisait échouer la CI du front. **À la mise à jour** : corriger ce fichier à la main dans un projet déjà passé en 0.11.0.
+
+### Corrigé
+- **Format de `frontend/AGENTS.md`** (#217) : Biome formate aussi le Markdown et veut l'italique en `_…_`, le texte livré était en `*…*`, et `pnpm lint` échouait. Même correction dans `backend/AGENTS.md`, que Biome ne lit pas. **À la mise à jour** :
+  - depuis la 0.11.0, le fichier appartient au projet et n'est pas réécrit : dans `frontend/AGENTS.md`, remplacer `*À compléter : ce qui ne vaut que pour ce dossier.*` par `_À compléter : ce qui ne vaut que pour ce dossier._`, ou par les commandes et pièges du dossier. `pnpm --dir frontend lint:fix` fait aussi la correction ;
+  - dans `backend/AGENTS.md`, la même correction est facultative ;
+  - depuis une version plus ancienne, rien à faire si ces fichiers n'existent pas encore : ils arrivent corrigés.
+
 ## [0.11.0] - 2026-12-30
 
 Tous les dépôts vivent sur `main` seul, les conventions de stack se chargent par dossier, et OpenCode et Antigravity reçoivent les mêmes règles et skills que Claude Code. **À la mise à jour** : finir de quitter `develop` avant de commencer, commiter le harness avant les briques, et avoir Copier 9.5 ou plus (détails ci-dessous).
