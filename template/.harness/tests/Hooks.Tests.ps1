@@ -1181,6 +1181,44 @@ Describe 'secret-guard' {
         @{ cmd = 'kubectl get -f k8s/apps/secret-store/deploy.yaml -o yaml' }, @{ cmd = 'kubectl get secretstores -o yaml' },
         @{ cmd = 'kubectl get events --field-selector involvedObject.kind=Secret -o yaml' }
     ) { (Invoke-Hook -Data (Bash $cmd) -Env @{ HARNESS_DISABLED_HOOKS = 'infra-guard' }).Decision | Should -Be 'allow' }
+    It 'ne prend pas une propriété de code pour un fichier de clé (<tool> : <label>)' -ForEach @(
+        @{ tool = 'PowerShell'; label = 'propriétés'; cmd = 'Get-ChildItem | Group-Object Extension | ForEach-Object { "$($_.Key) : $($_.Count)" }; $x.Key; $e.Value.Pem' }
+        @{ tool = 'PowerShell'; label = 'C# par here-string'; cmd = "Set-Location src`n@'`nforeach (var g in groups) { Add(g.Key); Load(_certificates.Pem, items.First().Key); }`n'@ | Set-Content -Path App/Groups.cs -Encoding utf8" }
+        @{ tool = 'PowerShell'; label = 'TypeScript par variable'; cmd = "`$code = @'`nif (event.key === 'Enter') { open(entry?.key) }`n'@`nSet-Content `"`$dir/app/[id].tsx`" `$code" }
+        @{ tool = 'PowerShell'; label = 'propriétés calculées'; cmd = '$g | Select-Object @{ n = "nom"; e = { $_.Key } } | Sort-Object { $_.Pem }; foreach ($e in $h) { if ($e.Key) { $e.Key } }' }
+        @{ tool = 'PowerShell'; label = 'Join-Path'; cmd = "`$file = Join-Path `$dir 'src'`nSet-Content -LiteralPath (Join-Path `$file 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
+        @{ tool = 'PowerShell'; label = 'WriteAllText'; cmd = "[IO.File]::WriteAllText('C:/app/a.ps1', @'`n`$h.GetEnumerator() | ForEach-Object { `$_.Key }`n'@)" }
+        @{ tool = 'Bash'; label = 'C#'; cmd = "cat > src/Groups.cs <<'EOF'`nvar k = group.Key;`nvar p = _certificates.Pem;`nEOF" }
+        @{ tool = 'Bash'; label = 'deux fichiers'; cmd = "mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'`n<li key={item.key}>{e.key}</li>`nEOF`ncat <<'FIN' >> `"docs/deux mots.md`"`nTrier par entry.Key puis par nom.`nFIN`n" }
+    ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'allow' }
+    It 'refuse toujours un fichier de clé, ou un cas ambigu (<tool> : <cmd>)' -ForEach @(
+        @{ tool = 'Bash'; cmd = 'cat server.key' }, @{ tool = 'Bash'; cmd = 'cat Server.KEY' }, @{ tool = 'Bash'; cmd = 'cat ./certs/tls.key' }, @{ tool = 'Bash'; cmd = 'openssl x509 -in a.pem -text' }
+        @{ tool = 'Bash'; cmd = 'cp *.key /tmp' }, @{ tool = 'Bash'; cmd = 'cat $HOME/x.key' }, @{ tool = 'Bash'; cmd = 'cat "$DIR/server.key"' }, @{ tool = 'Bash'; cmd = 'cat $name.key' }, @{ tool = 'Bash'; cmd = 'ls server; cat $_.key' }
+        @{ tool = 'Bash'; cmd = 'cat server.key == x' }, @{ tool = 'Bash'; cmd = "cat '; grep ' server.key ' b'" }, @{ tool = 'Bash'; cmd = "cat <<'EOF'`nx`nEOF`ncat server.key" }
+        @{ tool = 'Bash'; cmd = "cat > a.ps1 <<'EOF'`nGet-Content server.key`nEOF`npwsh a.ps1" }, @{ tool = 'Bash'; cmd = "cat > a.sh <<'EOF'`ncat server.key`nEOF" }, @{ tool = 'Bash'; cmd = "cat > a.md <<EOF`n`$(cat server.key)`nEOF" }
+        @{ tool = 'Bash'; cmd = "cat > a.cs <<'EOF'`nx`nEOF`ncat server.key`nEOF" }, @{ tool = 'Bash'; cmd = "cat > a.cs <<'EOF'`nFile.ReadAllText(`"certs/server.key`");`nEOF" }, @{ tool = 'Bash'; cmd = "cat server.key > a.cs <<'EOF'`nx`nEOF" }
+        @{ tool = 'PowerShell'; cmd = 'type C:\certs\a.pem' }, @{ tool = 'PowerShell'; cmd = 'Get-Content server.key' }, @{ tool = 'PowerShell'; cmd = 'Get-Content server.key(1)' }, @{ tool = 'PowerShell'; cmd = 'Get-Content "$name.key"' }
+        @{ tool = 'PowerShell'; cmd = 'Get-Content $HOME/x.key' }, @{ tool = 'PowerShell'; cmd = 'Get-Content ./$name.key' }, @{ tool = 'PowerShell'; cmd = "bash -c 'cat `$name.key'" }, @{ tool = 'PowerShell'; cmd = '$x.Key; Get-Content server.key' }
+        @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | Set-Content a.ps1; ./a.ps1" }, @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | Set-Content a.ps1; & ./a.ps1" }, @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | iex" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content a.cs (Get-Content @'`nserver.key`n'@)" }, @{ tool = 'PowerShell'; cmd = "Set-Content -Path @'`nserver.key`n'@ -Value a.cs" }, @{ tool = 'PowerShell'; cmd = "Set-Content -Path server.key -Value @'`nx`n'@" }
+        @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('a.cs', [IO.File]::ReadAllText(@'`nserver.key`n'@))" }, @{ tool = 'PowerShell'; cmd = "`$code = @'`nserver.key`n'@; Set-Content a.txt `$code" }
+    ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'deny' }
+    # Une here-string qui nomme une clé, à côté d'une écriture de code : la seconde instruction pourrait lire la clé.
+    It 'n''ignore le texte écrit que si chaque instruction est connue (<extra>)' -ForEach @(
+        @{ extra = 'switch -File $p { default { $_ } }' }, @{ extra = 'switch ($p) { default { $_ } }' }, @{ extra = '[IO.StreamReader] $p' }, @{ extra = '[IO.StreamReader] $r = $p' }, @{ extra = '$r = $p -as [IO.StreamReader]' }
+        @{ extra = '$function:x = $p' }, @{ extra = '${function:x} = $p' }, @{ extra = '$env:X = $p' }, @{ extra = '$x.Path = $p' }, @{ extra = '$r = @{ a = $p }' }, @{ extra = '$r = "$(1)$p"' }, @{ extra = 'if ($p) { 1 }' }, @{ extra = 'foreach ($l in $p) { $l }' }
+        @{ extra = 'function f { $p }' }, @{ extra = '$r = { $p }' }, @{ extra = 'try { $p } finally { 1 }' }, @{ extra = 'Set-Content b.cs x && $p' }, @{ extra = 'Set-Content b.cs $p > c.cs' }, @{ extra = 'Set-Content b.cs $p &' }
+        @{ extra = 'Set-Content b.cs @p' }, @{ extra = 'Set-Content b.cs x -PassThru' }, @{ extra = 'Set-Content function:x.cs $p' }, @{ extra = '. Set-Content b.cs $p' }, @{ extra = 'data { "x" }' }, @{ extra = '$p' }, @{ extra = '$r = $p' }, @{ extra = '$r += $p' }, @{ extra = '$r, $q = $p' }, @{ extra = '$r = cd $p' }
+    ) { (Invoke-Hook -Data (Tool 'PowerShell' @{ command = "`$p = @'`nserver.key`n'@`n$extra`nSet-Content out.cs x" })).Decision | Should -Be 'deny' }
+    It 'ne prend pour une propriété que ce que PowerShell lit lui-même (<cmd>)' -ForEach @(
+        @{ cmd = 'ssh hote "$({ cat $name.key })"' }, @{ cmd = 'ssh hote { cat $name.key }' }, @{ cmd = '$s = { cat $name.key }; bash -c "$s"' }, @{ cmd = 'function f { cat $name.key }; bash -c "$function:f"' }
+        @{ cmd = 'ssh hote "$({ 1 | ForEach-Object { cat $name.key } })"' }, @{ cmd = 'bash -c "cat $name.key"' }, @{ cmd = "Get-Content `$name.'server.key'" }
+        @{ cmd = '$hosts | ForEach-Object { $c = { cat $HOME.key }; ssh $_ "$c" }' }, @{ cmd = '1 | ForEach-Object { $c = { name=server; cat $name.key }; bash -c "$c" }' }, @{ cmd = '1 | % { { name=server; cat $name.key } } | bash' }
+        @{ cmd = '1 | % { $c = { 1 | % { cat $name.key } }; bash -c "$c" }' }, @{ cmd = 'Select-Object -InputObject { cat $name.key } | bash' }, @{ cmd = '% -i { cat $name.key } -Process { bash -c "$_" }' }
+        @{ cmd = '"" | % Insert 0 { cat $name.key } | bash' }, @{ cmd = '"" | % -MemberName:Insert -Args { cat $name.key } | bash' }
+        @{ cmd = 'function ForEach-Object { bash -c "$args" }; ForEach-Object { cat $name.key }' }, @{ cmd = 'Set-Alias ForEach-Object ssh; ForEach-Object { cat $name.key }' }, @{ cmd = 'New-Alias % ssh; % { cat $name.key }' }
+        @{ cmd = 'sal % ssh; % { cat $name.key }' }, @{ cmd = 'nal % ssh; % { cat $name.key }' }, @{ cmd = 'Set-Item function:% $f; % { cat $name.key }' }, @{ cmd = '${alias:%} = "ssh"; % { cat $name.key }' }
+    ) { (Invoke-Hook -Data (Tool 'PowerShell' @{ command = $cmd })).Decision | Should -Be 'deny' }
 }
 
 Describe 'secret-prompt' {
