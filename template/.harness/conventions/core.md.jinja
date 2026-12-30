@@ -13,7 +13,7 @@ Ce fichier est géré par le harness : il est remplacé à chaque mise à jour. 
 
 ## Garder les décisions dans le dépôt
 
-- **La mémoire d'un outil d'agent n'est jamais la seule copie** d'une règle, d'une décision ou d'un travail à faire : un autre outil ne la lit pas.
+- **La mémoire d'un outil d'agent n'est jamais la seule copie** d'une règle, d'une décision ou d'un travail à faire : un autre outil ne la lit pas. Le hook `memory-guard` refuse d'écrire dans celle de Claude Code, sauf `poste-local.md` (pièges et chemins propres au poste) et `MEMORY.md` (son index).
 - **Une règle donnée par l'utilisateur est proposée tout de suite pour sa place** : `AGENTS.md` si elle est propre au projet, le harness (issue `harness-update`) si elle vaut partout, un ADR pour une décision structurante, une issue ou la roadmap pour un travail à faire.
 - Une règle écrite qui contredit une décision plus récente se signale et se corrige. Elle ne s'applique pas en silence.
 
