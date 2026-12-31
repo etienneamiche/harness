@@ -719,7 +719,7 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "`$body = @'`r`ngit push\`r`n'@; gh pr comment 3 --body `$body --title ' --web'" }, @{ cmd = "`$body=@'`ngit push\`n'@; gh pr comment 3 --body `$body --title ' --web'" }
         @{ cmd = "`$body = @'`n`"git push`n'@; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = @'`r`ngit push`"`r`n'@; gh pr comment 3 --body `$body" }
         @{ cmd = "gh pr comment 3 --body @'`r`ngit push\`r`n'@ --title ' --web'" }, @{ cmd = "gh pr comment 3 --body @'`r`n`"git push`r`n'@ --title ' --web'" }
-        @{ cmd = "git @'`n-C`n'@ . log merge-pr.ps1" }, @{ cmd = "cat ./merge-pr.ps1 > @'`nx.md`n'@" }
+        @{ cmd = "git -C@'`n`n'@ . log merge-pr.ps1" }, @{ cmd = "cat ./merge-pr.ps1 > a.md@'`n`n'@" }
         @{ cmd = "`$x = 'a.ps1:b'; cat ./merge-pr.ps1 > `$x.md" }
         @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
