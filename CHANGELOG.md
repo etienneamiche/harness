@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
+## [0.11.4] - 2026-12-31
+
+Corrige le contrôle `Test-Recut` sur les here-strings PowerShell (LF/CRLF) dans `git-guard`, ainsi que trois cas limites relevés sur la 0.11.3 (`memory-guard`, `secret-guard`, `git-guard`). **À la mise à jour** : rien à faire.
+
+### Corrigé
+- **`git-guard` (`Test-Recut` et `Test-Inert`)** (#223) : retire les délimiteurs `@'\r?\n` / `(\r?\n)?'@` des here-strings PowerShell (LF et CRLF) et ancre la détection du `\` final avec `\z` ; limite l'exception de redirection `$env:TEMP`/`$env:TMP` à PowerShell et filtre les here-strings dans les redirections et dans l'option `-C` de `git`. **À la mise à jour** : rien à faire.
+- **`memory-guard`** (#223) : restreint le suivi de `-t`/`--target-directory` à `cp`/`mv` et ignore la valeur du suffixe `-S` séparé (`cp -S -t`, `cp -bS -t`, `cp -t <dir> -S -t`). **À la mise à jour** : rien à faire.
+- **`secret-guard`** (#223) : écarte les paramètres de cible abrégés répétés (`-Pa … -Pa …`) avant `StaticParameterBinder::BindCommand` (refus propre `fichier secret` sans erreur interne). **À la mise à jour** : rien à faire.
+
 ## [0.11.3] - 2026-12-31
 
 Durcit `destructive-guard`, `git-guard`, `secret-guard`, `auditor-write` et `memory-guard` sur les cas limites relevés lors des revues de la 0.11.2. **À la mise à jour** : rien à faire.
