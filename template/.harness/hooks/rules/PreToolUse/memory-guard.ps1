@@ -70,12 +70,20 @@
                             $hasInline = $Matches.ContainsKey('v')
                             $inlineVal = $hasInline ? $Matches['v'] : $null
                             $escaped = [Management.Automation.WildcardPattern]::Escape($paramName)
+                            $isCopyMove = $name -match '^(cp|mv|copy|move|cpi|mi|Copy-Item|Move-Item)$'
+                            $isTee = $name -match '^(tee|Tee-Object)$'
+                            $isOutFile = $name -eq 'Out-File'
+                            $isContentOrTee = $name -match '^(sc|ac|Set-Content|Add-Content|tee|Tee-Object)$'
                             $isSwitch = $paramName -in 'db', 'cf', 'wi', 'vb' -or
-                                ($paramName.Length -ge 3 -and ('Debug', 'PassThru' -like "$escaped*")) -or
-                                ($paramName.Length -ge 2 -and ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'Confirm', 'WhatIf', 'Verbose', 'AsByteStream', 'Container' -like "$escaped*"))
+                                ('Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'AsByteStream' -like "$escaped*") -or
+                                (-not $isCopyMove -and 'Debug' -like "$escaped*") -or
+                                (-not $isContentOrTee -and 'Verbose' -like "$escaped*") -or
+                                ($isOutFile -and 'Confirm' -like "$escaped*") -or
+                                ($paramName.Length -ge 2 -and ('Force', 'WhatIf', 'Confirm', 'Verbose', 'Container' -like "$escaped*")) -or
+                                ($paramName.Length -ge 3 -and ('Debug', 'PassThru' -like "$escaped*"))
                             if (-not $isSwitch) {
-                                $key = if ('Destination' -like "$escaped*") { 'destination' }
-                                elseif ($paramName -in 'lp', 'pspath' -or ('LiteralPath' -like "$escaped*") -or ($paramName.Length -ge 2 -and (('Path' -like "$escaped*") -or ($name -match '^(Out-File|Tee-Object|tee)$' -and 'FilePath' -like "$escaped*")))) { 'path' }
+                                $key = if ($isCopyMove -and 'Destination' -like "$escaped*") { 'destination' }
+                                elseif ($paramName -eq 'lp' -or ('LiteralPath' -like "$escaped*") -or ($isTee -and 'FilePath' -like "$escaped*") -or ($paramName.Length -ge 2 -and (('Path', 'PSPath' -like "$escaped*") -or ($isOutFile -and 'FilePath' -like "$escaped*")))) { 'path' }
                                 else { 'other' }
                                 if ($hasInline) { $named[$key] = $inlineVal }
                                 elseif ($i + 1 -lt $words.Count) { $named[$key] = $words[++$i] }

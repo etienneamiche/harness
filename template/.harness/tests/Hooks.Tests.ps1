@@ -843,6 +843,11 @@ Describe 'memory-guard' {
         @{ cmd = "Set-Content -Path '{m}/a.md' -Pr:Ignore -Value x" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Pro Ignore -Value x" }
         @{ cmd = "Set-Content -Path '{m}/a.md' -Pi:pv -Value x" }, @{ cmd = "Set-Content -PipelineVariable:pv '{m}/a.md' x" }, @{ cmd = "Set-Content -Value:`"a`nb`" '{m}/a.md'" }
         @{ cmd = "Set-Content -Path '{m}/a.md' -Fi '*.md' -Value x" }, @{ cmd = "Get-Date | Out-File -Fi '{m}/a.md'" }
+        @{ cmd = "Copy-Item -r notes.md '{m}/b.md'" }, @{ cmd = "Copy-Item -v notes.md '{m}/b.md'" }, @{ cmd = "Move-Item -v notes.md '{m}/b.md'" }
+        @{ cmd = "'x' | Set-Content -n '{m}/a.md'" }, @{ cmd = "'x' | Set-Content -d '{m}/a.md'" }, @{ cmd = "'x' | Set-Content -ps '{m}/a.md'" }
+        @{ cmd = "Copy-Item -ps notes.md '{m}/b.md'" }, @{ cmd = "'x' | Out-File -a '{m}/a.md'" }, @{ cmd = "'x' | Out-File -c '{m}/a.md'" }
+        @{ cmd = "'x' | Out-File -v '{m}/a.md'" }, @{ cmd = "'x' | Out-File -d '{m}/a.md'" }, @{ cmd = "'x' | Tee-Object -a '{m}/a.md'" }
+        @{ cmd = "'x' | Tee-Object -f '{m}/a.md'" }, @{ cmd = "([byte[]]@(1)) | Set-Content -a '{m}/a.md'" }
         @{ cmd = "Copy-Item notes.md -Destination:'{m}/b.md'" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -ErrorAction" }
         @{ cmd = "Copy-Item -- -a '{m}/b.md'" }, @{ cmd = "Copy-Item -[ notes.md '{m}/b.md'" }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
