@@ -693,6 +693,9 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         (Invoke-Hook -Data (PowerShell "$($crlf)gh pr comment 3 --body `$body" 'auditor')).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (PowerShell "gh pr comment 3 --body @'`nLancer git push`n'@" 'auditor')).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (PowerShell "gh pr comment 3 --body @'`r`nLancer git push`r`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "Set-Content -Path a.md -Value @'`nLancer merge-pr.ps1`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "Out-File -FilePath a.md -InputObject @'`r`nLancer git push`r`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (Bash "Set-Content -Path a.md -Value @'`nLancer merge-pr.ps1`n'@" 'auditor')).Decision | Should -Be 'deny'
     }
     # Refusées sur main : ce que la commande lance n'est visible que dans un mot cité, une option ou une variable.
     It 'ne prend pas pour une lecture une commande qui peut lancer un programme (<cmd>)' -ForEach @(
@@ -704,9 +707,13 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "gh pr comment 3 `$o merge-pr.ps1" }, @{ cmd = "cat x`r./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x85)./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x2028)./merge-pr.ps1" }
         @{ cmd = "git log `"`$(cat <<'EOF'`n--ext-diff`nEOF`n)`" merge-pr.ps1" }
         @{ cmd = "sed -n`"`$(cat <<'EOF'`nf`nEOF`n)`" '1p' ./merge-pr.ps1" }
+        @{ cmd = "sed -n '1p'`"`$(cat <<'EOF'`nf`nEOF`n)`" ./merge-pr.ps1" }
         @{ cmd = "git`"`$(cat <<'EOF'`nfoo`nEOF`n)`" log merge-pr.ps1" }
         @{ cmd = "git log`"`$(cat <<'EOF'`nfoo`nEOF`n)`" merge-pr.ps1" }
         @{ cmd = "cat`"`$(cat <<'EOF'`nfoo`nEOF`n)`" ./merge-pr.ps1" }
+        @{ cmd = "cat ./merge-pr.ps1 `"`$(cat <<'EOF'`nf`nEOF`n)`"" }
+        @{ cmd = "cat ./merge-pr.ps1 >`"`$(cat <<'EOF'`nf`nEOF`n)`" a.md" }
+        @{ cmd = "cat ./merge-pr.ps1 > /dev/null`"`$(cat <<'EOF'`nf`nEOF`n)`"" }
         @{ cmd = "cat ./merge-pr.ps1 | tee -a`"`$(cat <<'EOF'`nfoo`nEOF`n)`" a.md" }
     ) {
         (Invoke-Hook -Data (Bash $cmd 'auditor')).Decision | Should -Be 'deny'
@@ -729,6 +736,9 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "`$body = @'`n`"git push`n'@; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = @'`r`ngit push`"`r`n'@; gh pr comment 3 --body `$body" }
         @{ cmd = "gh pr comment 3 --body @'`r`ngit push\`r`n'@ --title ' --web'" }, @{ cmd = "gh pr comment 3 --body @'`r`n`"git push`r`n'@ --title ' --web'" }
         @{ cmd = "git -C@'`n`n'@ . log merge-pr.ps1" }, @{ cmd = "cat ./merge-pr.ps1 > a.md@'`n`n'@" }
+        @{ cmd = "Set-Content -Path a.md -Value x@'`nmerge-pr.ps1`n'@" }, @{ cmd = "sed -n '1p'@'`n1p\`n'@ ./merge-pr.ps1" }
+        @{ cmd = "cat ./merge-pr.ps1 > `$null`"`$(cat <<'EOF'`nf`nEOF`n)`"" }, @{ cmd = "cat ./merge-pr.ps1 > `$null@'`n`n'@" }
+        @{ cmd = "echo @'`nfoo`n'@ ./merge-pr.ps1" }
         @{ cmd = "`$x = 'a.ps1:b'; cat ./merge-pr.ps1 > `$x.md" }
         @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
@@ -871,6 +881,7 @@ Describe 'memory-guard' {
         @{ cmd = 'cp -Stxt notes.md {m}/b.md' }, @{ cmd = 'cp -rStxt notes.md {m}/b.md' }, @{ cmd = 'mv -Stxt notes.md {m}/b.md' }
         @{ cmd = 'cp -S -t notes.md {m}/b.md' }, @{ cmd = 'cp -bS -t notes.md {m}/b.md' }, @{ cmd = 'cp -t {m} -S -t notes.md' }, @{ cmd = 'cp --suffix -t notes.md {m}/b.md' }
         @{ cmd = 'cp --su -t notes.md {m}/b.md' }, @{ cmd = 'cp --suf -t notes.md {m}/b.md' }, @{ cmd = 'cp --suff -t notes.md {m}/b.md' }, @{ cmd = 'mv --suff -t notes.md {m}/b.md' }
+        @{ cmd = 'cp --suf=-t notes.md {m}/b.md' }, @{ cmd = 'cp --suffix=-t notes.md {m}/b.md' }
         @{ cmd = 'cp --target={m} notes.md' }, @{ cmd = 'cp --target-dir={m} notes.md' }, @{ cmd = 'cp --ta={m} notes.md' }, @{ cmd = 'cp --t={m} notes.md' }
         @{ cmd = 'cp --target {m} notes.md' }, @{ cmd = 'mv --ta {m} notes.md' }
         @{ cmd = 'mv -S -t notes.md {m}/b.md' }, @{ cmd = 'sed -i -t {m}/a.md' }
@@ -892,6 +903,7 @@ Describe 'memory-guard' {
         @{ cmd = "Copy-Item notes.md -Destination:'{m}/b.md'" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -ErrorAction" }
         @{ cmd = "Copy-Item -- -a '{m}/b.md'" }, @{ cmd = "Copy-Item -[ notes.md '{m}/b.md'" }
         @{ cmd = 'cp.exe --target-directory={m} notes.md' }, @{ cmd = 'cp.exe --target={m} notes.md' }, @{ cmd = 'cp.exe --suff -t notes.md {m}/b.md' }, @{ cmd = 'mv.exe -t {m} notes.md' }
+        @{ cmd = '"C:/Program Files/Git/usr/bin/cp" --t={m} notes.md' }, @{ cmd = 'cp.exe --suf=-t notes.md {m}/b.md' }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
     It 'laisse lire, supprimer et trier par Bash (<cmd>)' -ForEach @(
         @{ cmd = 'cat {m}/a.md' }, @{ cmd = 'ls {m} 2>/dev/null' }, @{ cmd = 'rg regle {m} > resultat.txt' }, @{ cmd = 'cat {m}/a.md > docs/a.md 2>&1' }, @{ cmd = "sed -n '1,5p' {m}/a.md" }
@@ -902,7 +914,7 @@ Describe 'memory-guard' {
     ) { (Test-MemoryCommand $cmd).Decision | Should -Be 'allow' }
     It 'laisse lire, supprimer et trier par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = 'Get-Content {m}/a.md > docs/a.md' }, @{ cmd = 'Get-ChildItem {m} 2>$null' }, @{ cmd = 'Remove-Item {m}/a.md -Force' }, @{ cmd = 'Copy-Item {m}/a.md' }, @{ cmd = 'Move-Item {m}/a.md -Destination docs' }
-        @{ cmd = "Set-Content docs/a.md '{m}/a.md'" }, @{ cmd = 'Set-Content {m}/MEMORY.md x' }, @{ cmd = "@'`necho x > {m}/a.md`n'@ | Set-Content docs/a.md" }, @{ cmd = 'Set-Content -Path' }
+        @{ cmd = "Set-Content docs/a.md '{m}/a.md'" }, @{ cmd = 'Set-Content {m}/MEMORY.md x' }, @{ cmd = "@'`necho x > {m}/a.md`n'@ | Set-Content docs/a.md" }, @{ cmd = 'Set-Content -Path' }, @{ cmd = 'cp.exe --su -t {m}/b.md notes.md' }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Decision | Should -Be 'allow' }
     It 'suit le dossier courant du shell' {
         foreach ($case in @{ cmd = 'echo x > a.md'; decision = 'deny' }, @{ cmd = 'cat a.md'; decision = 'allow' }) {
@@ -1539,6 +1551,8 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "Set-Content -Pa 'src/a.cs' -Pa 'src/b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Bogus 1 -Bogus 2 -Path 'src/a.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Add-Content -Append -append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Add-Content -Append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Append 'src/a.cs' @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Out-File -Append -append 'src/a.cs' @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -InputObject 'x' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Out-File -Path 'src/a.cs' -Value @'`nserver.key`n'@" }

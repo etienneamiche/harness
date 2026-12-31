@@ -57,7 +57,7 @@
                     # Fin d'une commande : ses arguments, puis ce qu'elle écrit.
                     $next = ''
                     $name = $words.Count ? ($words[0] -replace '^.*[\\/]' -replace '\.exe$') : ''
-                    $gnuCopyMove = $name -in 'cp', 'mv' -and ($bash -or $words[0] -match '(\.exe$|[\\/])')
+                    $gnuCopyMove = $name -in 'cp', 'mv' -and ($bash -or -not $IsWindows -or $words[0] -match '(\.exe$|[\\/])')
                     $named = @{}; $free = [Collections.Generic.List[string]]::new(); $endOfOptions = $false
                     for ($i = 1; $i -lt $words.Count; $i++) {
                         if ($endOfOptions) { $free.Add($words[$i]); continue }
