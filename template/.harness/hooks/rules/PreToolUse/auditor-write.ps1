@@ -15,7 +15,7 @@
 
         $raw = Get-Value $ctx.ToolInput 'file_path' ''
         # Sur POSIX, un lien symbolique est résolu avant `..` : rejeter tout segment `..` avant GetFullPath.
-        if (-not $raw -or $raw -match '(^|[\\/])\.\.([\\/]|$)' -or (-not [IO.Path]::IsPathRooted($raw) -and $ctx.Cwd -match '(^|[\\/])\.\.([\\/]|$)')) { return $deny }
+        if (-not $raw -or $raw -match '(^|[\\/])\.\.([\\/]|$)' -or (-not [IO.Path]::IsPathFullyQualified($raw) -and $ctx.Cwd -match '(^|[\\/])\.\.([\\/]|$)')) { return $deny }
         $temp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
         $full = [IO.Path]::GetFullPath($raw, $ctx.Cwd)
         $rel = [IO.Path]::GetRelativePath($temp, $full)

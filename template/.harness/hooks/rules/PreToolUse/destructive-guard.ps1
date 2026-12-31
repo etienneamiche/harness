@@ -76,7 +76,7 @@ using namespace System.Management.Automation.Language
             $variable = '\$(?:\{(?<n>\w+)\}|(?<n>\w+))'
             $word = "(?:'[^']*'|`"(?:[^`"```$\\]|\\[\w. -]|$variable)*`"|[\w./:@%+,=-]+)"
             $unquote = { param([string] $t) if ($t[0] -in '"', "'") { $t.Substring(1, $t.Length - 2) } else { $t } }
-            $reservedBash = '^(?:PATH|IFS|HOME|PWD|OLDPWD|TMPDIR|TEMP|TMP|SHELL|SHELLOPTS|BASHOPTS|BASH_ENV|ENV|CDPATH|GLOBIGNORE|PROMPT_COMMAND|PS[0-4]|FPATH|HISTFILE|OPTIND|OPTARG|UID|EUID|PPID|BASHPID|GROUPS|RANDOM|SECONDS|LINENO|FUNCNAME|DIRSTACK|PIPESTATUS|REPLY|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|SHLVL|USER|LOGNAME|LANG|LC_.*|LD_.*|DYLD_.*|BASH_.*|XDG_.*|POSIXLY_CORRECT|NOCLOBBER|FIGNORE|EXECIGNORE|TIMEFORMAT|TMOUT|COMP_.*|COMSPEC|PATHEXT|SYSTEMROOT|WINDIR|USERPROFILE|APPDATA|LOCALAPPDATA)$'
+            $reservedBash = '^(?:PATH|IFS|HOME|PWD|OLDPWD|TMPDIR|TEMP|TMP|SHELL|SHELLOPTS|BASHOPTS|BASH_ENV|ENV|CDPATH|GLOBIGNORE|PROMPT_COMMAND|PS[0-4]|FPATH|HISTFILE|HISTCMD|OPTIND|OPTARG|UID|EUID|PPID|BASHPID|GROUPS|RANDOM|SRANDOM|SECONDS|EPOCHSECONDS|EPOCHREALTIME|LINENO|FUNCNAME|DIRSTACK|PIPESTATUS|REPLY|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|SHLVL|USER|LOGNAME|LANG|LC_.*|LD_.*|DYLD_.*|BASH_.*|XDG_.*|POSIXLY_CORRECT|NOCLOBBER|FIGNORE|EXECIGNORE|TIMEFORMAT|TMOUT|COMP_.*|COMSPEC|PATHEXT|SYSTEMROOT|WINDIR|USERPROFILE|APPDATA|LOCALAPPDATA)$'
             $vars = [Collections.Generic.Dictionary[string, string]]::new(); $targets = [Collections.Generic.List[string]]::new()
             foreach ($line in $text -split '\r?\n|;|&&' | ForEach-Object Trim | Where-Object { $_ }) {
                 if ($line -cmatch "^(?<name>[A-Za-z]\w*)=(?<value>$word)`$" -and ($Matches['value'][0] -eq "'" -or -not $Matches['value'].Contains('$'))) {

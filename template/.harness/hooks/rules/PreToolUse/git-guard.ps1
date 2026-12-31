@@ -416,7 +416,7 @@
                     if ($words.Count -eq 1 -and $isLiteral -and $words[0].Lead -match '^(?:(?<v>\$\w+)=)?$') {
                         if ($Matches['v']) {
                             [void] $literals.Remove($Matches['v'])
-                            if (-not (Test-Recut $words[0])) { [void] $literals.Add($Matches['v']) }
+                            if (-not (Test-Recut $words[0]) -and -not @($words[0].Parts | Where-Object { $_.Raw -match '^"?\$' }).Count) { [void] $literals.Add($Matches['v']) }
                         }
                         continue
                     }
