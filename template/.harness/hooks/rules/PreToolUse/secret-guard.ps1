@@ -92,7 +92,7 @@ using namespace System.Management.Automation.Language
                                 $paramNames = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] } | ForEach-Object ParameterName)
                                 $targetParams = @($paramNames | Where-Object { $_ -in 'Path', 'LiteralPath', 'FilePath' })
                                 $allKnown = -not @($paramNames | Where-Object { $_ -notin 'Path', 'LiteralPath', 'FilePath', 'Value', 'InputObject', 'Encoding', 'Force', 'NoNewline', 'Append' }).Count
-                                if ($allKnown -and $targetParams.Count -le 1 -and (@($paramNames | Select-Object -Unique).Count -eq $paramNames.Count)) {
+                                if ($allKnown -and $targetParams.Count -le 1 -and ([Collections.Generic.HashSet[string]]::new([string[]] $paramNames, [StringComparer]::OrdinalIgnoreCase).Count -eq $paramNames.Count)) {
                                     $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
                                     $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
                                     if ($target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
