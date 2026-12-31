@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
+## [0.11.3] - 2026-12-31
+
+Durcit `destructive-guard`, `git-guard`, `secret-guard`, `auditor-write` et `memory-guard` sur les cas limites relevés lors des revues de la 0.11.2. **À la mise à jour** : rien à faire.
+
+### Corrigé
+- **`destructive-guard` (`Get-BashTarget` et `Get-PowerShellTarget`)** (#221) : `--` clôt l'analyse des options de `rm` (un nom comme `-r`, `-rf`, `--force` ou `--` placé après `--` est traité comme cible), les affectations à des variables d'environnement, spéciales ou en lecture seule (`PATH`, `LD_PRELOAD`, `IFS`, `BASH_ENV`, `HOME`, `UID`, `EUID`, `PPID`, etc.) sont refusées, et la lecture `$elements[$i + 1]` est bornée. **À la mise à jour** : rien à faire.
+- **`git-guard` (`Test-Inert`)** (#221) : la boucle `git -C` applique `Test-Recut` et refuse variables/here-strings dans le chemin, une réaffectation PowerShell sans espace (`$body='…'`) met à jour `$literals` avec `Test-Recut`, et une redirection indirecte par variable (`> $x.md`) n'est plus ignorée. **À la mise à jour** : rien à faire.
+- **`secret-guard`** (#221) : la branche Bash (`cat > fichier <<'EOF'`) interdit les `:` hors lettre de lecteur en tête (flux NTFS) et accepte les fins de ligne CRLF ; côté PowerShell, `$isCodeFile` restreint la lettre de lecteur aux positions d'ouverture, `WriteAllText()` vérifie le nombre d'arguments, et `Set-Content`/`Add-Content`/`Out-File` exige un seul paramètre de cible. **À la mise à jour** : rien à faire.
+- **`auditor-write` et `memory-guard`** (#221) : `auditor-write` rejette `..` dans `$ctx.Cwd` sur chemin relatif, rejette `claude-harness ` (espace/point final) et ancre l'extension avec `\z` ; `memory-guard` reconnaît `cp -t<dir>` collé côté Bash. **À la mise à jour** : rien à faire.
+
 ## [0.11.2] - 2026-12-31
 
 Durcit trois règles de garde (`memory-guard`, `auditor-write`, `secret-guard`) sur des cas limites relevés en revue. **À la mise à jour** : rien à faire.
