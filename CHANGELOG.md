@@ -2,6 +2,13 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [semver](https://semver.org/lang/fr/).
 
+## [0.11.2] - 2026-12-31
+
+### Corrigé
+- **`memory-guard` sous `StrictMode` et paramètres PowerShell `:`** (#219) : les lectures `$words[++$i]` sont bornées (`$i + 1 -lt $words.Count`) pour ne plus lever d'`ArgumentOutOfRangeException` silencieuse en fin de commande, et les paramètres PowerShell avec `:valeur` (`-Confirm:$false`, `-Force:$true`, `-Path:'…'`, `-Destination:'…'`) sont correctement reconnus. **À la mise à jour** : rien à faire.
+- **`auditor-write` face aux traversées `lien/../…` sur POSIX** (#219) : tout segment `..` dans le chemin brut est refusé avant `[IO.Path]::GetFullPath`. **À la mise à jour** : rien à faire.
+- **`secret-guard` et flux NTFS dans `$isCodeFile`** (#219) : interdit tout `:` hors lettre de lecteur initiale (ex. `'src/a.ps1:b.cs'`), comme `git-guard`. **À la mise à jour** : rien à faire.
+
 ## [0.11.1] - 2026-12-30
 
 Le `frontend/AGENTS.md` livré par la 0.11.0 faisait échouer la CI du front. **À la mise à jour** : corriger ce fichier à la main dans un projet déjà passé en 0.11.0.
