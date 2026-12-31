@@ -63,7 +63,7 @@ using namespace System.Management.Automation.Language
                     # écriture vers un fichier de code, Set-Location ou Join-Path, et chaque variable est simple.
                     $types = 'ScriptBlockAst', 'NamedBlockAst', 'AssignmentStatementAst', 'PipelineAst', 'CommandAst', 'CommandExpressionAst', 'CommandParameterAst',
                         'StringConstantExpressionAst', 'ExpandableStringExpressionAst', 'VariableExpressionAst', 'ParenExpressionAst'
-                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[^:]|(?<![\w`$])[a-z]:[\\/])*$codeFile[`"']?\)?$" }
+                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[^:]|(?<![\w`$/\\])[a-z]:[\\/])*$codeFile[`"']?\)?$" }
                     $writes = 0; $others = 0
                     foreach ($node in $nodes) {
                         if ($node -is [InvokeMemberExpressionAst]) {

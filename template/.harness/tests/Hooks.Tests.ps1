@@ -838,8 +838,11 @@ Describe 'memory-guard' {
         @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
         @{ cmd = 'Copy-Item notes.md -Destination {m} -Force' }, @{ cmd = 'Move-Item -LiteralPath notes.md {m}/a.md' }, @{ cmd = "@'`nl'essentiel`n'@ | Set-Content {m}/a.md" }
         @{ cmd = "Copy-Item notes.md '{m}/b.md' -Confirm:`$false" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -Force:`$true" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -Debug:`$false" }
+        @{ cmd = "Copy-Item notes.md '{m}/b.md' -db:`$false" }, @{ cmd = "Copy-Item -cf notes.md '{m}/b.md'" }, @{ cmd = "Copy-Item notes.md -Destination '{m}/b.md' -ToSession `$s" }
         @{ cmd = "Set-Content -Confirm:`$false '{m}/a.md' x" }, @{ cmd = "Set-Content -Path:'{m}/a.md' -Value x" }, @{ cmd = "Set-Content -ProgressAction:Ignore '{m}/a.md' x" }
-        @{ cmd = "Set-Content -PipelineVariable:pv '{m}/a.md' x" }, @{ cmd = "Set-Content -Value:`"a`nb`" '{m}/a.md'" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Pr:Ignore -Value x" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Pro Ignore -Value x" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Pi:pv -Value x" }, @{ cmd = "Set-Content -PipelineVariable:pv '{m}/a.md' x" }, @{ cmd = "Set-Content -Value:`"a`nb`" '{m}/a.md'" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Fi '*.md' -Value x" }, @{ cmd = "Get-Date | Out-File -Fi '{m}/a.md'" }
         @{ cmd = "Copy-Item notes.md -Destination:'{m}/b.md'" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -ErrorAction" }
         @{ cmd = "Copy-Item -- -a '{m}/b.md'" }, @{ cmd = "Copy-Item -[ notes.md '{m}/b.md'" }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
@@ -1475,6 +1478,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('a.cs', [IO.File]::ReadAllText(@'`nserver.key`n'@))" }, @{ tool = 'PowerShell'; cmd = "`$code = @'`nserver.key`n'@; Set-Content a.txt `$code" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'C:/src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a/c:/b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
     ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'deny' }
     # Une here-string qui nomme une clé, à côté d'une écriture de code : la seconde instruction pourrait lire la clé.

@@ -70,13 +70,13 @@
                             $hasInline = $Matches.ContainsKey('v')
                             $inlineVal = $hasInline ? $Matches['v'] : $null
                             $escaped = [Management.Automation.WildcardPattern]::Escape($paramName)
-                            if (-not ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'PassThru', 'Confirm', 'WhatIf', 'Verbose', 'Debug', 'AsByteStream', 'Container' -like "$escaped*")) {
-                                $key = switch -Regex ($paramName) {
-                                    '^(prog|pip|pv$|proga$)' { 'other' }
-                                    '^(d|t)' { 'destination' }
-                                    '^(p|l|file)' { 'path' }
-                                    default { 'other' }
-                                }
+                            $isSwitch = $paramName -in 'db', 'cf', 'wi', 'vb' -or
+                                ($paramName.Length -ge 3 -and ('Debug', 'PassThru' -like "$escaped*")) -or
+                                ($paramName.Length -ge 2 -and ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'Confirm', 'WhatIf', 'Verbose', 'AsByteStream', 'Container' -like "$escaped*"))
+                            if (-not $isSwitch) {
+                                $key = if ('Destination' -like "$escaped*") { 'destination' }
+                                elseif ($paramName -in 'lp', 'pspath' -or ('LiteralPath' -like "$escaped*") -or ($paramName.Length -ge 2 -and (('Path' -like "$escaped*") -or ($name -match '^(Out-File|Tee-Object|tee)$' -and 'FilePath' -like "$escaped*")))) { 'path' }
+                                else { 'other' }
                                 if ($hasInline) { $named[$key] = $inlineVal }
                                 elseif ($i + 1 -lt $words.Count) { $named[$key] = $words[++$i] }
                             }
