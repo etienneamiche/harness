@@ -61,10 +61,10 @@
                     for ($i = 1; $i -lt $words.Count; $i++) {
                         if ($endOfOptions) { $free.Add($words[$i]); continue }
                         if ($words[$i] -eq '--') { $endOfOptions = $true; continue }
-                        if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
-                        elseif ($bash -and $words[$i] -match '^-') {
+                        if ($bash -and $words[$i] -match '^-') {
                             if ($name -in 'cp', 'mv') {
-                                if ($words[$i] -cmatch '^(-[a-su-zA-RT-Z]*S|--suffix)$') { if ($i + 1 -lt $words.Count) { $i++ } }
+                                if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
+                                elseif ($words[$i] -cmatch '^(-[a-su-zA-RT-Z]*S|--suffix)$') { if ($i + 1 -lt $words.Count) { $i++ } }
                                 elseif ($words[$i] -cmatch '(?s)^-[a-su-zA-RT-Z]*t(.+)') { $named['destination'] = $Matches[1] }
                                 elseif ($words[$i] -cmatch '^(-[a-su-zA-RT-Z]*t|--target-directory)$' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
                             }

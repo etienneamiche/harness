@@ -89,12 +89,10 @@ using namespace System.Management.Automation.Language
                             $name = $node.GetCommandName()
                             if ($node.InvocationOperator -ne 'Unknown') { $others++ }
                             elseif ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
-                                $targetParams = @($node.CommandElements | Where-Object {
-                                        if ($_ -isnot [CommandParameterAst]) { return $false }
-                                        $esc = [Management.Automation.WildcardPattern]::Escape($_.ParameterName)
-                                        @('Path', 'LiteralPath', 'FilePath', 'lp', 'pspath' -like "$esc*").Count -gt 0
-                                    })
-                                if ($targetParams.Count -le 1) {
+                                $paramNames = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] } | ForEach-Object ParameterName)
+                                $targetParams = @($paramNames | Where-Object { $_ -in 'Path', 'LiteralPath', 'FilePath' })
+                                $allKnown = -not @($paramNames | Where-Object { $_ -notin 'Path', 'LiteralPath', 'FilePath', 'Value', 'InputObject', 'Encoding', 'Force', 'NoNewline', 'Append' }).Count
+                                if ($allKnown -and $targetParams.Count -le 1 -and (@($paramNames | Select-Object -Unique).Count -eq $paramNames.Count)) {
                                     $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
                                     $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
                                     if ($target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }

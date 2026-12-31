@@ -371,7 +371,10 @@
         $safe = '^(?![~@])[\w./:@=,+%^~-]*$'
         # Windows PowerShell redécoupe une chaîne passée à un programme natif si elle contient un " ou finit par un \.
         function Test-Recut($word) {
-            $pwsh -and @($word.Parts | Where-Object { ($_.Raw -replace '^@["'']\r?\n|(?:\r?\n)?["'']@$' -replace '^["'']|["'']$') -match '"|\\\z' }).Count
+            $pwsh -and @($word.Parts | Where-Object {
+                    $inner = if ($_.Raw.StartsWith('@')) { $_.Raw -replace '^@["'']\r?\n|(?:\r?\n)?["'']@$' } else { $_.Raw -replace '^["'']|["'']$' }
+                    $inner -match '"|\\\z'
+                }).Count
         }
         # Les mots d'un programme natif : options exactes seulement ($flags et $values sont des motifs). Une valeur est un
         # texte littéral ou, pour un corps de texte, une variable affectée plus haut à une chaîne littérale.
