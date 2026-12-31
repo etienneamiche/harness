@@ -424,7 +424,7 @@
                         $variable = $words[0].Text; $words = @($words | Select-Object -Skip 2)
                         [void] $literals.Remove($variable)
                         if ($words.Count -eq 1 -and $isLiteral -and $words[0].Lead -eq '') {
-                            if (-not (Test-Recut $words[0])) { [void] $literals.Add($variable) }
+                            if (-not (Test-Recut $words[0]) -and -not @($words[0].Parts | Where-Object { $_.Raw -match '^"?\$' }).Count) { [void] $literals.Add($variable) }
                             continue
                         }
                     }

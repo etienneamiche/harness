@@ -715,7 +715,7 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "git -C 'a`" -c core.pager=`"pwsh ./merge-pr.ps1' log merge-pr.ps1" }, @{ cmd = "git -C 'a\' log merge-pr.ps1" }
         @{ cmd = "git -C `"`$(cat <<'EOF'`n.`nEOF`n)`" log merge-pr.ps1" }
         @{ cmd = "`$body = 'safe'; `$body='git push `" --web'; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = 'safe'; `$body='merge-pr.ps1\'; gh pr comment 3 --body `$body" }
-        @{ cmd = "`$body=`$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }
+        @{ cmd = "`$body=`$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }, @{ cmd = "`$body = `$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }
         @{ cmd = "`$x = 'a.ps1:b'; cat ./merge-pr.ps1 > `$x.md" }
         @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
@@ -848,6 +848,7 @@ Describe 'memory-guard' {
         @{ cmd = 'cp notes.md {m}/' }, @{ cmd = 'cp -r notes.md {m}' }, @{ cmd = 'mv notes.md {m}/a.md 2>&1' }, @{ cmd = 'cp -t {m} notes.md' }
         @{ cmd = "sed -i 's/a/b/' {m}/a.md" }, @{ cmd = 'cd {m} && echo x > a.md' }, @{ cmd = 'if true; then cp a.md {m}/a.md; fi' }
         @{ cmd = 'cp -- -a {m}/b.md' }, @{ cmd = 'cp a.md {m}/b.md -t' }, @{ cmd = 'cp -t{m} notes.md' }, @{ cmd = 'cp -rt{m} notes.md' }
+        @{ cmd = 'cp -Stxt notes.md {m}/b.md' }, @{ cmd = 'cp -rStxt notes.md {m}/b.md' }, @{ cmd = 'mv -Stxt notes.md {m}/b.md' }
     ) { (Test-MemoryCommand $cmd).Reason | Should -Match 'mémoire de Claude Code' }
     It 'refuse une écriture par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
