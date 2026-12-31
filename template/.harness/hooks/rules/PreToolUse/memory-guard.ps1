@@ -1,4 +1,4 @@
-﻿# memory-guard : une règle ou une décision ne vit pas dans la mémoire automatique de Claude Code
+# memory-guard : une règle ou une décision ne vit pas dans la mémoire automatique de Claude Code
 # (<dossier de config>/projects/<projet>/memory/), qu'aucun autre outil ne lit. Lire et supprimer restent permis.
 # shortcut: dans un shell, seules les écritures reconnaissables sont vues (redirection, tee, sed -i, cp, mv et les
 # cmdlets équivalentes, vers un chemin écrit en clair) ; une variable, un lien, un script ou bash -c passe. Un faux
@@ -57,24 +57,31 @@
                     # Fin d'une commande : ses arguments, puis ce qu'elle écrit.
                     $next = ''
                     $name = $words.Count ? ($words[0] -replace '^.*[\\/]' -replace '\.exe$') : ''
-                    $named = @{}; $free = [Collections.Generic.List[string]]::new()
+                    $named = @{}; $free = [Collections.Generic.List[string]]::new(); $endOfOptions = $false
                     for ($i = 1; $i -lt $words.Count; $i++) {
-                        if ($words[$i] -eq '--') { continue }
-                        if ($words[$i] -cmatch '^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
-                        elseif ($words[$i] -notmatch '^-(?<p>[^:]+)(?::(?<v>.*))?$') { $free.Add($words[$i]) }
-                        elseif ($bash) {
+                        if ($endOfOptions) { $free.Add($words[$i]); continue }
+                        if ($words[$i] -eq '--') { $endOfOptions = $true; continue }
+                        if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
+                        elseif ($bash -and $words[$i] -match '^-') {
                             if ($words[$i] -cin '-t', '--target-directory' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
                         }
-                        else {
+                        elseif (-not $bash -and $words[$i] -match '(?s)^-(?<p>[a-zA-Z]\w*)(?::(?<v>.*))?$') {
                             $paramName = $Matches['p']
                             $hasInline = $Matches.ContainsKey('v')
                             $inlineVal = $hasInline ? $Matches['v'] : $null
-                            if (-not ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'PassThru', 'Confirm', 'WhatIf', 'Verbose', 'AsByteStream', 'Container' -like "$paramName*")) {
-                                $key = switch -Regex ($paramName) { '^(d|t)' { 'destination' } '^(p|l|file)' { 'path' } default { 'other' } }
+                            $escaped = [Management.Automation.WildcardPattern]::Escape($paramName)
+                            if (-not ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'PassThru', 'Confirm', 'WhatIf', 'Verbose', 'Debug', 'AsByteStream', 'Container' -like "$escaped*")) {
+                                $key = switch -Regex ($paramName) {
+                                    '^(prog|pip|pv$|proga$)' { 'other' }
+                                    '^(d|t)' { 'destination' }
+                                    '^(p|l|file)' { 'path' }
+                                    default { 'other' }
+                                }
                                 if ($hasInline) { $named[$key] = $inlineVal }
                                 elseif ($i + 1 -lt $words.Count) { $named[$key] = $words[++$i] }
                             }
                         }
+                        else { $free.Add($words[$i]) }
                     }
                     $sources = @($named['path']) + $free | Where-Object { $_ }
                     switch -Regex ($name) {

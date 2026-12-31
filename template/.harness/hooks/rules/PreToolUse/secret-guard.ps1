@@ -1,4 +1,4 @@
-﻿using namespace System.Management.Automation.Language
+using namespace System.Management.Automation.Language
 # secret-guard : un agent ne lit jamais un secret en clair (cadrage §17, couche 3).
 # Au mieux de ses moyens : une commande détournée peut passer. Les vraies garanties
 # sont l'absence de secret en clair sur le disque et gitleaks au commit.
@@ -63,7 +63,7 @@
                     # écriture vers un fichier de code, Set-Location ou Join-Path, et chaque variable est simple.
                     $types = 'ScriptBlockAst', 'NamedBlockAst', 'AssignmentStatementAst', 'PipelineAst', 'CommandAst', 'CommandExpressionAst', 'CommandParameterAst',
                         'StringConstantExpressionAst', 'ExpandableStringExpressionAst', 'VariableExpressionAst', 'ParenExpressionAst'
-                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[`"']?[a-z]:)?[^:]*$codeFile[`"']?\)?$" }
+                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[^:]|(?<![\w`$])[a-z]:[\\/])*$codeFile[`"']?\)?$" }
                     $writes = 0; $others = 0
                     foreach ($node in $nodes) {
                         if ($node -is [InvokeMemberExpressionAst]) {

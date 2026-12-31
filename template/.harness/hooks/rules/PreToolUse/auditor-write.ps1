@@ -1,4 +1,4 @@
-﻿# auditor-write : auditor n'écrit que le fichier de son commentaire de revue, un .md ou un .json du dossier
+# auditor-write : auditor n'écrit que le fichier de son commentaire de revue, un .md ou un .json du dossier
 # temporaire du système, hors de tout dépôt. Son texte peut ainsi citer n'importe quelle commande (git-guard
 # lit les commandes, pas les fichiers), sans qu'auditor puisse modifier le code qu'il relit.
 @{

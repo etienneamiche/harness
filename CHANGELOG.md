@@ -4,10 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : [s
 
 ## [0.11.2] - 2026-12-31
 
+Durcit trois règles de garde (`memory-guard`, `auditor-write`, `secret-guard`) sur des cas limites relevés en revue. **À la mise à jour** : rien à faire.
+
 ### Corrigé
-- **`memory-guard` sous `StrictMode` et paramètres PowerShell `:`** (#219) : les lectures `$words[++$i]` sont bornées (`$i + 1 -lt $words.Count`) pour ne plus lever d'`ArgumentOutOfRangeException` silencieuse en fin de commande, et les paramètres PowerShell avec `:valeur` (`-Confirm:$false`, `-Force:$true`, `-Path:'…'`, `-Destination:'…'`) sont correctement reconnus. **À la mise à jour** : rien à faire.
+- **`memory-guard` sous `StrictMode`, `--` et paramètres PowerShell `:`** (#219) : les lectures `$words[++$i]` sont bornées (`$i + 1 -lt $words.Count`), `--` clôt l'analyse des options, les paramètres PowerShell avec `:valeur` (y compris multilignes et paramètres communs comme `-Debug:$false`, `-ProgressAction:Ignore`, `-PipelineVariable:pv`, `-Path:'…'`, `-Destination:'…'`) sont correctement reconnus, et les motifs jokers dans les noms d'options sont échappés. **À la mise à jour** : rien à faire.
 - **`auditor-write` face aux traversées `lien/../…` sur POSIX** (#219) : tout segment `..` dans le chemin brut est refusé avant `[IO.Path]::GetFullPath`. **À la mise à jour** : rien à faire.
-- **`secret-guard` et flux NTFS dans `$isCodeFile`** (#219) : interdit tout `:` hors lettre de lecteur initiale (ex. `'src/a.ps1:b.cs'`), comme `git-guard`. **À la mise à jour** : rien à faire.
+- **`secret-guard` et flux NTFS dans `$isCodeFile`** (#219) : interdit tout `:` hors lettre de lecteur suivie d'un séparateur de chemin (ex. `'src/a.ps1:b.cs'`, `'C:/src/a.ps1:b.cs'`), tout en gardant `(Join-Path 'C:/app' 'a.cs')`. **À la mise à jour** : rien à faire.
 
 ## [0.11.1] - 2026-12-30
 
