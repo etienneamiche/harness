@@ -769,6 +769,7 @@ Describe 'auditor-write' {
     It 'refuse à auditor tout autre fichier (<label>)' -ForEach @(
         @{ label = 'dépôt'; path = '{root}/docs/x.md' }, @{ label = 'chemin relatif'; path = 'docs/x.md' }, @{ label = 'script'; path = '{dir}/x.ps1' }
         @{ label = 'remontée'; path = '{temp}/../x.md' }, @{ label = 'remontée vers le dépôt'; path = '{dir}/lien/../../../x.md' }
+        @{ label = 'remontée via lien dans temp'; path = '{dir}/lien/../docs/x.md' }
         @{ label = 'autre dépôt'; path = '{dir}/clone/docs/x.md' }, @{ label = 'lien vers le dépôt'; path = '{dir}/lien/docs/x.md' }
         @{ label = 'flux NTFS'; path = '{dir}/x.ps1:y.md' }, @{ label = 'état des hooks'; path = '{temp}/claude-harness/s.destructive.json' }
         @{ label = 'dossier personnel'; path = '~/x.md' }, @{ label = 'vide'; path = '' }
@@ -831,10 +832,24 @@ Describe 'memory-guard' {
         @{ cmd = "cat > {m}/a.md <<'EOF'`nl'essentiel`nEOF" }, @{ cmd = "cat <<EOF > {m}/a.md`nx`nEOF`nls" }, @{ cmd = 'echo x | tee -a {m}/a.md' }
         @{ cmd = 'cp notes.md {m}/' }, @{ cmd = 'cp -r notes.md {m}' }, @{ cmd = 'mv notes.md {m}/a.md 2>&1' }, @{ cmd = 'cp -t {m} notes.md' }
         @{ cmd = "sed -i 's/a/b/' {m}/a.md" }, @{ cmd = 'cd {m} && echo x > a.md' }, @{ cmd = 'if true; then cp a.md {m}/a.md; fi' }
+        @{ cmd = 'cp -- -a {m}/b.md' }, @{ cmd = 'cp a.md {m}/b.md -t' }
     ) { (Test-MemoryCommand $cmd).Reason | Should -Match 'mémoire de Claude Code' }
     It 'refuse une écriture par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
         @{ cmd = 'Copy-Item notes.md -Destination {m} -Force' }, @{ cmd = 'Move-Item -LiteralPath notes.md {m}/a.md' }, @{ cmd = "@'`nl'essentiel`n'@ | Set-Content {m}/a.md" }
+        @{ cmd = "Copy-Item notes.md '{m}/b.md' -Confirm:`$false" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -Force:`$true" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -Debug:`$false" }
+        @{ cmd = "Copy-Item notes.md '{m}/b.md' -db:`$false" }, @{ cmd = "Copy-Item -cf notes.md '{m}/b.md'" }, @{ cmd = "Copy-Item notes.md -Destination '{m}/b.md' -ToSession `$s" }
+        @{ cmd = "Set-Content -Confirm:`$false '{m}/a.md' x" }, @{ cmd = "Set-Content -Path:'{m}/a.md' -Value x" }, @{ cmd = "Set-Content -ProgressAction:Ignore '{m}/a.md' x" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Pr:Ignore -Value x" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Pro Ignore -Value x" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Pi:pv -Value x" }, @{ cmd = "Set-Content -PipelineVariable:pv '{m}/a.md' x" }, @{ cmd = "Set-Content -Value:`"a`nb`" '{m}/a.md'" }
+        @{ cmd = "Set-Content -Path '{m}/a.md' -Fi '*.md' -Value x" }, @{ cmd = "Get-Date | Out-File -Fi '{m}/a.md'" }
+        @{ cmd = "Copy-Item -r notes.md '{m}/b.md'" }, @{ cmd = "Copy-Item -v notes.md '{m}/b.md'" }, @{ cmd = "Move-Item -v notes.md '{m}/b.md'" }
+        @{ cmd = "'x' | Set-Content -n '{m}/a.md'" }, @{ cmd = "'x' | Set-Content -d '{m}/a.md'" }, @{ cmd = "'x' | Set-Content -ps '{m}/a.md'" }
+        @{ cmd = "Copy-Item -ps notes.md '{m}/b.md'" }, @{ cmd = "'x' | Out-File -a '{m}/a.md'" }, @{ cmd = "'x' | Out-File -c '{m}/a.md'" }
+        @{ cmd = "'x' | Out-File -v '{m}/a.md'" }, @{ cmd = "'x' | Out-File -d '{m}/a.md'" }, @{ cmd = "'x' | Tee-Object -a '{m}/a.md'" }
+        @{ cmd = "'x' | Tee-Object -f '{m}/a.md'" }, @{ cmd = "([byte[]]@(1)) | Set-Content -a '{m}/a.md'" }
+        @{ cmd = "Copy-Item notes.md -Destination:'{m}/b.md'" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -ErrorAction" }
+        @{ cmd = "Copy-Item -- -a '{m}/b.md'" }, @{ cmd = "Copy-Item -[ notes.md '{m}/b.md'" }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
     It 'laisse lire, supprimer et trier par Bash (<cmd>)' -ForEach @(
         @{ cmd = 'cat {m}/a.md' }, @{ cmd = 'ls {m} 2>/dev/null' }, @{ cmd = 'rg regle {m} > resultat.txt' }, @{ cmd = 'cat {m}/a.md > docs/a.md 2>&1' }, @{ cmd = "sed -n '1,5p' {m}/a.md" }
@@ -1450,6 +1465,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; label = 'TypeScript par variable'; cmd = "`$code = @'`nif (event.key === 'Enter') { open(entry?.key) }`n'@`nSet-Content `"`$dir/app/[id].tsx`" `$code" }
         @{ tool = 'PowerShell'; label = 'propriétés calculées'; cmd = '$g | Select-Object @{ n = "nom"; e = { $_.Key } } | Sort-Object { $_.Pem }; foreach ($e in $h) { if ($e.Key) { $e.Key } }' }
         @{ tool = 'PowerShell'; label = 'Join-Path'; cmd = "`$file = Join-Path `$dir 'src'`nSet-Content -LiteralPath (Join-Path `$file 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
+        @{ tool = 'PowerShell'; label = 'Join-Path avec lecteur'; cmd = "Set-Content -LiteralPath (Join-Path 'C:/app' 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
         @{ tool = 'PowerShell'; label = 'WriteAllText'; cmd = "[IO.File]::WriteAllText('C:/app/a.ps1', @'`n`$h.GetEnumerator() | ForEach-Object { `$_.Key }`n'@)" }
         @{ tool = 'Bash'; label = 'C#'; cmd = "cat > src/Groups.cs <<'EOF'`nvar k = group.Key;`nvar p = _certificates.Pem;`nEOF" }
         @{ tool = 'Bash'; label = 'deux fichiers'; cmd = "mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'`n<li key={item.key}>{e.key}</li>`nEOF`ncat <<'FIN' >> `"docs/deux mots.md`"`nTrier par entry.Key puis par nom.`nFIN`n" }
@@ -1465,6 +1481,10 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | Set-Content a.ps1; ./a.ps1" }, @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | Set-Content a.ps1; & ./a.ps1" }, @{ tool = 'PowerShell'; cmd = "@'`nGet-Content server.key`n'@ | iex" }
         @{ tool = 'PowerShell'; cmd = "Set-Content a.cs (Get-Content @'`nserver.key`n'@)" }, @{ tool = 'PowerShell'; cmd = "Set-Content -Path @'`nserver.key`n'@ -Value a.cs" }, @{ tool = 'PowerShell'; cmd = "Set-Content -Path server.key -Value @'`nx`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('a.cs', [IO.File]::ReadAllText(@'`nserver.key`n'@))" }, @{ tool = 'PowerShell'; cmd = "`$code = @'`nserver.key`n'@; Set-Content a.txt `$code" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'C:/src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a/c:/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
     ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'deny' }
     # Une here-string qui nomme une clé, à côté d'une écriture de code : la seconde instruction pourrait lire la clé.
     It 'n''ignore le texte écrit que si chaque instruction est connue (<extra>)' -ForEach @(

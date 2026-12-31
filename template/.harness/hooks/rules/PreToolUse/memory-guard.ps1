@@ -57,15 +57,39 @@
                     # Fin d'une commande : ses arguments, puis ce qu'elle écrit.
                     $next = ''
                     $name = $words.Count ? ($words[0] -replace '^.*[\\/]' -replace '\.exe$') : ''
-                    $named = @{}; $free = [Collections.Generic.List[string]]::new()
+                    $named = @{}; $free = [Collections.Generic.List[string]]::new(); $endOfOptions = $false
                     for ($i = 1; $i -lt $words.Count; $i++) {
-                        if ($words[$i] -cmatch '^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
-                        elseif ($words[$i] -notmatch '^-(?<p>.*)') { $free.Add($words[$i]) }
-                        elseif ($bash) { if ($words[$i] -cin '-t', '--target-directory') { $named['destination'] = $words[++$i] } }
-                        elseif (-not ('Force', 'Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'PassThru', 'Confirm', 'WhatIf', 'Verbose', 'AsByteStream', 'Container' -like "$($Matches['p'])*")) {
-                            $key = switch -Regex ($Matches['p']) { '^(d|t)' { 'destination' } '^(p|l|file)' { 'path' } default { 'other' } }
-                            $named[$key] = $words[++$i]
+                        if ($endOfOptions) { $free.Add($words[$i]); continue }
+                        if ($words[$i] -eq '--') { $endOfOptions = $true; continue }
+                        if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
+                        elseif ($bash -and $words[$i] -match '^-') {
+                            if ($words[$i] -cin '-t', '--target-directory' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
                         }
+                        elseif (-not $bash -and $words[$i] -match '(?s)^-(?<p>[a-zA-Z]\w*)(?::(?<v>.*))?$') {
+                            $paramName = $Matches['p']
+                            $hasInline = $Matches.ContainsKey('v')
+                            $inlineVal = $hasInline ? $Matches['v'] : $null
+                            $escaped = [Management.Automation.WildcardPattern]::Escape($paramName)
+                            $isCopyMove = $name -match '^(cp|mv|copy|move|cpi|mi|Copy-Item|Move-Item)$'
+                            $isTee = $name -match '^(tee|Tee-Object)$'
+                            $isOutFile = $name -eq 'Out-File'
+                            $isContentOrTee = $name -match '^(sc|ac|Set-Content|Add-Content|tee|Tee-Object)$'
+                            $isSwitch = $paramName -in 'db', 'cf', 'wi', 'vb' -or
+                                ('Recurse', 'Append', 'NoNewline', 'NoClobber', 'NoOverwrite', 'AsByteStream' -like "$escaped*") -or
+                                (-not $isCopyMove -and 'Debug' -like "$escaped*") -or
+                                (-not $isContentOrTee -and 'Verbose' -like "$escaped*") -or
+                                ($isOutFile -and 'Confirm' -like "$escaped*") -or
+                                ($paramName.Length -ge 2 -and ('Force', 'WhatIf', 'Confirm', 'Verbose', 'Container' -like "$escaped*")) -or
+                                ($paramName.Length -ge 3 -and ('Debug', 'PassThru' -like "$escaped*"))
+                            if (-not $isSwitch) {
+                                $key = if ($isCopyMove -and 'Destination' -like "$escaped*") { 'destination' }
+                                elseif ($paramName -eq 'lp' -or ('LiteralPath' -like "$escaped*") -or ($isTee -and 'FilePath' -like "$escaped*") -or ($paramName.Length -ge 2 -and (('Path', 'PSPath' -like "$escaped*") -or ($isOutFile -and 'FilePath' -like "$escaped*")))) { 'path' }
+                                else { 'other' }
+                                if ($hasInline) { $named[$key] = $inlineVal }
+                                elseif ($i + 1 -lt $words.Count) { $named[$key] = $words[++$i] }
+                            }
+                        }
+                        else { $free.Add($words[$i]) }
                     }
                     $sources = @($named['path']) + $free | Where-Object { $_ }
                     switch -Regex ($name) {

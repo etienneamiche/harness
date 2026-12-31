@@ -13,8 +13,11 @@
         $deny = @{ Decision = 'deny'; Reason = "auditor n'écrit que son commentaire de revue, avec l'outil Write, dans un fichier .md ou .json du dossier temporaire du système, hors de tout dépôt et sans lien sur le chemin." }
         if ($ctx.ToolName -ne 'Write') { return $deny }
 
+        $raw = Get-Value $ctx.ToolInput 'file_path' ''
+        # Sur POSIX, un lien symbolique est résolu avant `..` : rejeter tout segment `..` avant GetFullPath.
+        if (-not $raw -or $raw -match '(^|[\\/])\.\.([\\/]|$)') { return $deny }
         $temp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
-        $full = [IO.Path]::GetFullPath((Get-Value $ctx.ToolInput 'file_path' ''), $ctx.Cwd)
+        $full = [IO.Path]::GetFullPath($raw, $ctx.Cwd)
         $rel = [IO.Path]::GetRelativePath($temp, $full)
         # Un `:` désigne un flux NTFS ; claude-harness garde l'état des hooks (accords, commandes déjà refusées).
         if ([IO.Path]::IsPathRooted($rel) -or $rel -match '^\.\.?([\\/]|$)|:|^claude-harness([\\/]|$)' -or $rel -notmatch '\.(md|json)$') { return $deny }
