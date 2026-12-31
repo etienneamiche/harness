@@ -89,10 +89,17 @@ using namespace System.Management.Automation.Language
                             $name = $node.GetCommandName()
                             if ($node.InvocationOperator -ne 'Unknown') { $others++ }
                             elseif ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
-                                $targetParams = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] -and $_.ParameterName -in 'Path', 'LiteralPath', 'FilePath' })
-                                $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
-                                $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
-                                if ($targetParams.Count -le 1 -and $target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
+                                $targetParams = @($node.CommandElements | Where-Object {
+                                        if ($_ -isnot [CommandParameterAst]) { return $false }
+                                        $esc = [Management.Automation.WildcardPattern]::Escape($_.ParameterName)
+                                        @('Path', 'LiteralPath', 'FilePath', 'lp', 'pspath' -like "$esc*").Count -gt 0
+                                    })
+                                if ($targetParams.Count -le 1) {
+                                    $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
+                                    $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
+                                    if ($target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
+                                }
+                                else { $others++ }
                             }
                             elseif ($name -notin 'Set-Location', 'cd', 'Join-Path') { $others++ }
                         }
