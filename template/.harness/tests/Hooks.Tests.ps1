@@ -752,6 +752,7 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 >$env:TEMP/x.md' 'auditor')).Decision | Should -Be 'deny'
         (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 > $env:TEMP/x.md' 'auditor')).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 >$env:TEMP/x.md' 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 >$env:TEMP\a\x.md' 'auditor')).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 > $null' 'auditor')).Decision | Should -Be 'deny'
         (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 >$null' 'auditor')).Decision | Should -Be 'deny'
         (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 > $null' 'auditor')).Decision | Should -Be 'allow'
@@ -770,18 +771,31 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         (Invoke-Hook -Data (Bash "gh pr comment 7 --body 'ok $marker'" 'git-ops')).Decision | Should -Be 'deny'
         (Invoke-Hook -Data (Bash "cat <<'EOF' | gh pr comment 7 -F -`nok $marker`nEOF" 'git-ops')).Decision | Should -Be 'deny'
         $safeFile = Join-Path ([IO.Path]::GetTempPath()) "harness-safe-$([guid]::NewGuid()).md"
-        $evilFile = Join-Path ([IO.Path]::GetTempPath()) "harness-evil-$([guid]::NewGuid()).md"
+        $evilName = "harness-evil-$([guid]::NewGuid()).md"
+        $evilFile = Join-Path ([IO.Path]::GetTempPath()) $evilName
+        $quoteFile = Join-Path ([IO.Path]::GetTempPath()) "harness-l'audit-$([guid]::NewGuid()).md"
         try {
             Set-Content $safeFile 'ok'
             Set-Content $evilFile "ok $marker"
+            Set-Content $quoteFile "ok $marker"
             (Invoke-Hook -Data (PowerShell "gh pr create --title 'foo'--body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
             (Invoke-Hook -Data (PowerShell "gh pr create --title @'`nfoo`n'@--body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
             (Invoke-Hook -Data (PowerShell "gh pr create --title 'foo'-F '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
             (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file '$safeFile' --body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file '$safeFile'--body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 -F '$safeFile'-F '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `"$safeFile`"--body-file `"$evilFile`"" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr create --title (Write-Output 'foo')--body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr create --title @{a=1}--body-file '$evilFile'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "(gh pr comment 7 --body-file $evilFile)" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "{ gh pr comment 7 --body-file $evilFile}" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file '$($quoteFile.Replace("'", "''"))'" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `"`$env:TEMP/$evilName`"" 'git-ops')).Decision | Should -Be 'deny'
         }
         finally {
             if (Test-Path $safeFile) { [IO.File]::Delete($safeFile) }
             if (Test-Path $evilFile) { [IO.File]::Delete($evilFile) }
+            if (Test-Path $quoteFile) { [IO.File]::Delete($quoteFile) }
         }
     }
     It 'ne prend pas l''option d''une autre commande pour celle de gh api (<cmd>)' -ForEach @(
@@ -891,6 +905,7 @@ Describe 'memory-guard' {
         $vars = @{ CLAUDE_CONFIG_DIR = $dir }
         (Test-MemoryFile "$dir/projects/x/memory/a.md" -Env $vars).Decision | Should -Be 'deny'
         (Test-MemoryFile '${env:CLAUDE_CONFIG_DIR}/projects/x/memory/a.md' -Env $vars).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (Tool 'PowerShell' @{ command = 'Set-Content "${env:CLAUDE_CONFIG_DIR}/projects/x/memory/a.md" x' }) -Env ($vars + @{ HARNESS_HOOK_PROFILE = 'minimal' })).Decision | Should -Be 'deny'
         (Test-MemoryFile "$dir/projects/x/memory/MEMORY.md" -Env $vars).Decision | Should -Be 'allow'
         (Test-MemoryFile '{m}/a.md' -Env $vars).Decision | Should -Be 'allow'
     }
@@ -1589,6 +1604,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "`$d = 'src/a.ps1:b'; [IO.File]::WriteAllText(`"`$d.cs`", @'`nserver.key`n'@)" }
         @{ tool = 'PowerShell'; cmd = "`$d = 'src/a.ps1:b'; Set-Content -LiteralPath (Join-Path `$d 'a.cs') -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "`$d = Join-Path 'src/a.ps1:b' 'x'; Set-Content -Path `"`$d.cs`" -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "`$b = 'b'; `$d = Join-Path 'src' `"a.ps1:`$b`"; Set-Content -Path `"`$d.cs`" -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -Value 'x' -value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText(); Set-Content a.cs @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
@@ -1617,6 +1633,11 @@ Describe 'secret-guard' {
         @{ cmd = "& ('Set-' + 'Alias') % ssh; % { cat `$name.key }" }, @{ cmd = "`$s = 'Set-Alias'; & `$s % ssh; % { cat `$name.key }" }
         @{ cmd = "iex 'Set-Alias % ssh'; % { cat `$name.key }" }, @{ cmd = "Invoke-Expression 'Set-Alias % ssh'; % { cat `$name.key }" }
         @{ cmd = "Invoke-Command { Set-Alias % ssh }; % { cat `$name.key }" }, @{ cmd = "[scriptblock]::Create('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }
+        @{ cmd = "[scriptblock]::'Create'('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }, @{ cmd = '[scriptblock]::"Create"("Set-Alias % ssh").Invoke(); % { cat $name.key }' }
+        @{ cmd = "`$m = 'Create'; [scriptblock]::`$m('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }
+        @{ cmd = "`$ExecutionContext.InvokeCommand.'InvokeScript'('Set-Alias % ssh'); % { cat `$name.key }" }
+        @{ cmd = "`$ExecutionContext.InvokeCommand.NewScriptBlock('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }
+        @{ cmd = "`$ExecutionContext.InvokeCommand.ExpandString('`$(Set-Alias % ssh)'); % { cat `$name.key }" }
     ) { (Invoke-Hook -Data (Tool 'PowerShell' @{ command = $cmd })).Decision | Should -Be 'deny' }
 }
 

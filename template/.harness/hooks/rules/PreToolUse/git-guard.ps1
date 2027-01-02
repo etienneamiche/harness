@@ -409,11 +409,12 @@
             $literals = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             $nullSink = if ($pwsh) { '/dev/null|\$null' } else { '/dev/null' }
             $tempPrefix = if ($pwsh) { '([a-z]:|\$env:(?:TEMP|TMP)[\\/])?' } else { '([a-z]:)?' }
+            $pathChars = if ($pwsh) { '[\w./\\~-]+' } else { '[\w./~-]+' }
             foreach ($command in $split.Commands) {
                 # Une redirection vers rien, vers une autre sortie ou vers un fichier de texte est retirée ; une autre fait répondre non.
                 $words = @(for ($k = 0; $k -lt $command.Words.Count; $k++) {
                         $word = $command.Words[$k]
-                        if (-not $word.Parts.Count -and $word.Text -match "^[12*&]?>>?(&[12]|$nullSink|$tempPrefix[\w./~-]+\.(md|markdown|txt))$") { continue }
+                        if (-not $word.Parts.Count -and $word.Text -match "^[12*&]?>>?(&[12]|$nullSink|$tempPrefix$pathChars\.(md|markdown|txt))$") { continue }
                         if (-not $word.Parts.Count -and $word.Text -match '^[12*&]?>>?$' -and $k + 1 -lt $command.Words.Count) {
                             $nextWord = $command.Words[$k + 1]
                             $allowVar = if ($pwsh) { '\$(?!env:(?:TEMP|TMP)[\\/])' } else { '\$' }
@@ -508,8 +509,15 @@
         # s'auto-approuverait (texte de la commande ou fichier passé par --body-file).
         if ($agent -ne 'auditor' -and $cmd -match '\bgh\b') {
             $text = $cmd
-            foreach ($m in [regex]::Matches($cmd, '(?:\s|[''"@])(?:--body-file(?:=|\s+)|-F(?:=|\s+)?)("(?<f>[^"]+)"|''(?<f>[^'']+)''|(?<f>[^\s;|&''"]+))')) {
-                try { $bodyFile = [IO.Path]::GetFullPath($m.Groups['f'].Value, $ctx.Cwd) } catch { continue }
+            $bfPattern = '(?<=[\s''"@)}])(?:--body-file(?:=|\s+)|-F(?:=|\s+)?)(?:"(?<dq>(?:[^"]|"")+)"|''(?<sq>(?:[^'']|'''')+)''|(?<raw>[^\s;|&''"(){}]+))'
+            foreach ($m in [regex]::Matches($cmd, $bfPattern)) {
+                $f = if ($m.Groups['dq'].Success) { $m.Groups['dq'].Value.Replace('""', '"') }
+                    elseif ($m.Groups['sq'].Success) { $m.Groups['sq'].Value.Replace("''", "'") }
+                    else { $m.Groups['raw'].Value }
+                if ($pwsh -and $f -match '^\$(?:env:(?:TEMP|TMP)|\{env:(?:TEMP|TMP)\})(?=[\\/])') {
+                    $f = $f -replace '^\$(?:env:(?:TEMP|TMP)|\{env:(?:TEMP|TMP)\})', ([IO.Path]::GetTempPath().TrimEnd('\', '/').Replace('$', '$$'))
+                }
+                try { $bodyFile = [IO.Path]::GetFullPath($f, $ctx.Cwd) } catch { continue }
                 if (Test-Path -LiteralPath $bodyFile -PathType Leaf) { $text += "`n" + (Get-Content -LiteralPath $bodyFile -Raw) }
             }
             if ($text -match '<!--\s*auditor:') {

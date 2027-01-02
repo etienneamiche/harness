@@ -42,7 +42,7 @@ using namespace System.Management.Automation.Language
                     $redefined = $cmd -match '\b(function|alias):' -or @($nodes | Where-Object {
                             $_ -is [FunctionDefinitionAst] -or
                             ($_ -is [CommandAst] -and ($_.InvocationOperator -ne 'Unknown' -or $_.GetCommandName() -match '(^|\\)((set|new|import)-alias|sal|nal|ipal|iex|invoke-expression|invoke-command|icm)$')) -or
-                            ($_ -is [InvokeMemberExpressionAst] -and $_.Member.Extent.Text -match '^(InvokeScript|Create)$')
+                            ($_ -is [InvokeMemberExpressionAst] -and ($_.Member -isnot [StringConstantExpressionAst] -or $_.Member.Value -match '^(InvokeScript|NewScriptBlock|ExpandString|Create)$'))
                         }).Count
                     foreach ($node in $(if (-not $redefined) { $nodes })) {
                         if ($node -isnot [MemberExpressionAst] -or $node.Member -isnot [StringConstantExpressionAst] -or $node.Member.StringConstantType -ne 'BareWord') { continue }
@@ -86,8 +86,8 @@ using namespace System.Management.Automation.Language
                             $simple = ($right -is [CommandExpressionAst] -and $right.Expression -is [StringConstantExpressionAst]) -or
                                 ($right -is [PipelineAst] -and $right.PipelineElements.Count -eq 1 -and $right.PipelineElements[0] -is [CommandAst] -and $right.PipelineElements[0].GetCommandName() -eq 'Join-Path')
                             if ($node.Operator -ne 'Equals' -or $node.Left -isnot [VariableExpressionAst] -or -not $simple) { $others++ }
-                            elseif ($right -is [CommandExpressionAst] -and $right.Expression.StringConstantType -notlike '*HereString' -and (& $hasStreamColon $right.Expression.Value)) { [void] $tainted.Add($node.Left.VariablePath.UserPath) }
-                            elseif ($right -is [PipelineAst] -and @($right.FindAll({ param($n) ($n -is [StringConstantExpressionAst] -and (& $hasStreamColon $n.Value)) -or ($n -is [VariableExpressionAst] -and $tainted.Contains($n.VariablePath.UserPath)) }, $true)).Count) { [void] $tainted.Add($node.Left.VariablePath.UserPath) }
+                            elseif ($right -is [CommandExpressionAst] -and (& $hasStreamColon $right.Expression.Value)) { [void] $tainted.Add($node.Left.VariablePath.UserPath) }
+                            elseif ($right -is [PipelineAst] -and @($right.FindAll({ param($n) (($n -is [StringConstantExpressionAst] -or $n -is [ExpandableStringExpressionAst]) -and (& $hasStreamColon $n.Value)) -or ($n -is [VariableExpressionAst] -and $tainted.Contains($n.VariablePath.UserPath)) }, $true)).Count) { [void] $tainted.Add($node.Left.VariablePath.UserPath) }
                         }
                         elseif ($node -is [CommandExpressionAst]) {
                             # Ailleurs, une expression n'est que l'entrée d'une écriture, ou WriteAllText.
