@@ -791,6 +791,11 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
             (Invoke-Hook -Data (PowerShell "{ gh pr comment 7 --body-file $evilFile}" 'git-ops')).Decision | Should -Be 'deny'
             (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file '$($quoteFile.Replace("'", "''"))'" 'git-ops')).Decision | Should -Be 'deny'
             (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `"`$env:TEMP/$evilName`"" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `${env:TEMP}/$evilName" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `${env:temp}/$evilName" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 -F`${env:TEMP}/$evilName" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `$env:TMP/$evilName" 'git-ops')).Decision | Should -Be 'deny'
+            (Invoke-Hook -Data (PowerShell "gh pr comment 7 --body-file `${env:TMP}/$evilName" 'git-ops')).Decision | Should -Be 'deny'
         }
         finally {
             if (Test-Path $safeFile) { [IO.File]::Delete($safeFile) }
@@ -1605,6 +1610,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "`$d = 'src/a.ps1:b'; Set-Content -LiteralPath (Join-Path `$d 'a.cs') -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "`$d = Join-Path 'src/a.ps1:b' 'x'; Set-Content -Path `"`$d.cs`" -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "`$b = 'b'; `$d = Join-Path 'src' `"a.ps1:`$b`"; Set-Content -Path `"`$d.cs`" -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "`$d = @'`nsrc/a.ps1:b`n'@; Set-Content -Path `"`$d.cs`" -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -Value 'x' -value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText(); Set-Content a.cs @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
@@ -1638,6 +1644,7 @@ Describe 'secret-guard' {
         @{ cmd = "`$ExecutionContext.InvokeCommand.'InvokeScript'('Set-Alias % ssh'); % { cat `$name.key }" }
         @{ cmd = "`$ExecutionContext.InvokeCommand.NewScriptBlock('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }
         @{ cmd = "`$ExecutionContext.InvokeCommand.ExpandString('`$(Set-Alias % ssh)'); % { cat `$name.key }" }
+        @{ cmd = "`$m = [scriptblock]::Create; `$m.Invoke('Set-Alias % ssh').Invoke(); % { cat `$name.key }" }
     ) { (Invoke-Hook -Data (Tool 'PowerShell' @{ command = $cmd })).Decision | Should -Be 'deny' }
 }
 

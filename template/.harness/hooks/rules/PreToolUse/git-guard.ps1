@@ -509,13 +509,15 @@
         # s'auto-approuverait (texte de la commande ou fichier passé par --body-file).
         if ($agent -ne 'auditor' -and $cmd -match '\bgh\b') {
             $text = $cmd
-            $bfPattern = '(?<=[\s''"@)}])(?:--body-file(?:=|\s+)|-F(?:=|\s+)?)(?:"(?<dq>(?:[^"]|"")+)"|''(?<sq>(?:[^'']|'''')+)''|(?<raw>[^\s;|&''"(){}]+))'
+            $bfPattern = '(?<=[\s''"@)}])(?:--body-file(?:=|\s+)|-F(?:=|\s+)?)(?:"(?<dq>(?:[^"]|"")+)"|''(?<sq>(?:[^'']|'''')+)''|(?<raw>(?i:\$\{env:(?:TEMP|TMP)\})?[^\s;|&''"(){}]+))'
             foreach ($m in [regex]::Matches($cmd, $bfPattern)) {
                 $f = if ($m.Groups['dq'].Success) { $m.Groups['dq'].Value.Replace('""', '"') }
                     elseif ($m.Groups['sq'].Success) { $m.Groups['sq'].Value.Replace("''", "'") }
                     else { $m.Groups['raw'].Value }
-                if ($pwsh -and $f -match '^\$(?:env:(?:TEMP|TMP)|\{env:(?:TEMP|TMP)\})(?=[\\/])') {
-                    $f = $f -replace '^\$(?:env:(?:TEMP|TMP)|\{env:(?:TEMP|TMP)\})', ([IO.Path]::GetTempPath().TrimEnd('\', '/').Replace('$', '$$'))
+                if ($pwsh -and $f -match '^\$(?:env:(?<v>TEMP|TMP)|\{env:(?<v>TEMP|TMP)\})(?=[\\/])') {
+                    $base = [Environment]::GetEnvironmentVariable($Matches['v'])
+                    if (-not $base) { $base = [IO.Path]::GetTempPath() }
+                    $f = $f -replace '^\$(?:env:(?:TEMP|TMP)|\{env:(?:TEMP|TMP)\})', ($base.TrimEnd('\', '/').Replace('$', '$$'))
                 }
                 try { $bodyFile = [IO.Path]::GetFullPath($f, $ctx.Cwd) } catch { continue }
                 if (Test-Path -LiteralPath $bodyFile -PathType Leaf) { $text += "`n" + (Get-Content -LiteralPath $bodyFile -Raw) }

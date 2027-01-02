@@ -42,7 +42,7 @@ using namespace System.Management.Automation.Language
                     $redefined = $cmd -match '\b(function|alias):' -or @($nodes | Where-Object {
                             $_ -is [FunctionDefinitionAst] -or
                             ($_ -is [CommandAst] -and ($_.InvocationOperator -ne 'Unknown' -or $_.GetCommandName() -match '(^|\\)((set|new|import)-alias|sal|nal|ipal|iex|invoke-expression|invoke-command|icm)$')) -or
-                            ($_ -is [InvokeMemberExpressionAst] -and ($_.Member -isnot [StringConstantExpressionAst] -or $_.Member.Value -match '^(InvokeScript|NewScriptBlock|ExpandString|Create)$'))
+                            ($_ -is [MemberExpressionAst] -and ($_.Member -isnot [StringConstantExpressionAst] -or $_.Member.Value -match '^(InvokeScript|NewScriptBlock|ExpandString|Create)$'))
                         }).Count
                     foreach ($node in $(if (-not $redefined) { $nodes })) {
                         if ($node -isnot [MemberExpressionAst] -or $node.Member -isnot [StringConstantExpressionAst] -or $node.Member.StringConstantType -ne 'BareWord') { continue }
